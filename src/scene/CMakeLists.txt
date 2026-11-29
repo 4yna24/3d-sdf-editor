@@ -5,6 +5,7 @@ sdfe_add_module(scene
     intern/document.cc
     intern/shape_type.cc
     intern/sdf_program.cc
+    intern/scene_props.cc
     shapes/sphere.cc
     shapes/box.cc
   USES

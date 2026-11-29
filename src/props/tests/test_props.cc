@@ -23,3 +23,33 @@ TEST_CASE("Values get with fallback")
   CHECK(v.get<int>("type", 7) == 7); /* wrong type → fallback */
   CHECK(v.get<float>("missing", 2.0f) == 2.0f);
 }
+
+namespace {
+struct Thing {
+  float size = 1.0f;
+  base::vec3 offset{0.0f};
+};
+}  // namespace
+
+TEST_CASE("add_member reads and writes a real field")
+{
+  props::StructDesc desc;
+  desc.add_member(&Thing::size, "size", "Size", props::Type::Float).range(0.0f, 10.0f);
+  desc.add_member(&Thing::offset, "offset", "Offset", props::Type::Vec3);
+
+  Thing thing;
+  const props::PropertyDesc &size = *desc.find("size");
+  CHECK(std::get<float>(size.get(&thing)) == 1.0f);
+
+  size.set(&thing, 4.0f);
+  CHECK(thing.size == 4.0f);
+
+  size.set(&thing, std::string("wrong type")); /* ignored */
+  CHECK(thing.size == 4.0f);
+
+  desc.find("offset")->set(&thing, base::vec3(1, 2, 3));
+  CHECK(thing.offset.y == 2.0f);
+
+  /* Clamping uses the range. */
+  CHECK(std::get<float>(props::clamp(size, 50.0f)) == 10.0f);
+}

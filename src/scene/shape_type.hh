@@ -24,6 +24,10 @@ class ShapeTypes {
  public:
   ShapeType &add(ShapeTypeId id, std::string label, sdf::PrimType prim);
   const ShapeType *find(const ShapeTypeId &id) const;
+  /** Give every shape number its get/set (slot i of SdfShape::params). Called once, after all
+   * shapes are added, by register_shapes(). */
+  void link_params();
+
   const std::deque<ShapeType> &all() const
   {
     return types_;

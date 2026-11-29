@@ -1,11 +1,11 @@
 #pragma once
 
-/* Widgets for editors. Every function draws into the region begun last.
- * TODO(roadmap 4): property(ctx, desc, value): the right widget for any property description. */
+/* Widgets for editors. Every function draws into the region begun last. */
 
 #include <string>
 
 #include "base/rect.hh"
+#include "props/props.hh"
 
 namespace ui {
 
@@ -25,7 +25,26 @@ void align_right(float width);
 float button_width(const std::string &label);
 
 bool button(const std::string &label);
-bool toggle(const std::string &label, bool active); /* A button that shows whether it is on. */
+/** A button that shows whether it is on. `width` 0 = fit the label. */
+bool toggle(const std::string &label, bool active, float width = 0.0f);
+void spacing();
+/** Shown while the mouse is over the widget drawn last. */
+void tooltip(const std::string &text);
+/** Shift is held now (e.g. Shift+click to extend a selection). */
+bool shift_down();
+
+/* Columns side by side: begin_column(), end_column(), same_line(), begin_column(), ...
+ * `width` 0 = the rest of the width. */
+void begin_column(const char *id, float width);
+void end_column();
+
+/** A collapsible panel ("Transform"). True while open; no end call needed. */
+bool panel(const std::string &label);
+
+/** The right widget for a property, chosen from its description: a float is a number field,
+ * a vec3 three of them (X, Y, Z), Unit::Angle is shown in degrees. True when the user changed
+ * `value` this frame. The caller then runs "props.set"; this function changes no data. */
+bool property(const props::PropertyDesc &desc, props::Value &value);
 
 /* Menus. begin_menu() is true while the menu is open; call end_menu() only then. */
 bool begin_menu(const std::string &label, bool enabled = true);
@@ -35,5 +54,12 @@ bool menu_item(const std::string &label,
                bool checked = false);
 void menu_separator();
 void end_menu();
+
+/* Trees (Outliner). begin_tree() is true while the branch is open; call end_tree() only then.
+ * `id` keeps rows apart when two have the same label. */
+bool begin_tree(const std::string &label, int id);
+void end_tree();
+/** One row without children. Drawn highlighted when `selected`. True when clicked. */
+bool tree_item(const std::string &label, int id, bool selected);
 
 }  // namespace ui

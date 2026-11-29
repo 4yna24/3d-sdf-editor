@@ -3,8 +3,10 @@
 /* Describe a value once (name, type, range). The Properties editor, Preferences, save/load,
  * undo and operator inputs all read that description. See ai/scene.md, "Property descriptions".
  *
- * TODO(roadmap 3): paths ("objects/42/shape/radius") and get/set by path, used by "props.set". */
+ * props knows nothing about scenes. The module that owns the data fills in get/set, and turns a
+ * path ("objects/42/transform/location") into a Ref. See scene/scene_props.hh. */
 
+#include <functional>
 #include <map>
 #include <string>
 #include <variant>
@@ -28,6 +30,11 @@ struct PropertyDesc {
   Value default_value;
   float min = -1e9f, max = 1e9f;
   Unit unit = Unit::None;
+
+  /* How to read and write the value in a piece of data (the `data` of a Ref).
+   * Empty for descriptions that only describe (operator inputs). */
+  std::function<Value(const void *data)> get;
+  std::function<void(void *data, const Value &value)> set;
 
   PropertyDesc &range(float lo, float hi)
   {
@@ -55,8 +62,43 @@ struct StructDesc {
   PropertyDesc &add_int(std::string id, std::string label, int default_value);
   PropertyDesc &add_bool(std::string id, std::string label, bool default_value);
   PropertyDesc &add_string(std::string id, std::string label, std::string default_value = {});
+  PropertyDesc &add_vec3(std::string id, std::string label, base::vec3 default_value);
+
+  /** A property stored in a field of struct T, e.g. add_member(&Transform::location, ...).
+   * Fills get/set, so the field can be shown, changed and saved by its id. */
+  template<class T, class V>
+  PropertyDesc &add_member(V T::*field, std::string id, std::string label, Type type)
+  {
+    PropertyDesc &p = add_raw(std::move(id), std::move(label), type, V{});
+    p.get = [field](const void *data) { return Value(static_cast<const T *>(data)->*field); };
+    p.set = [field](void *data, const Value &value) {
+      if (const V *v = std::get_if<V>(&value)) {
+        static_cast<T *>(data)->*field = *v;
+      }
+    };
+    return p;
+  }
+
   const PropertyDesc *find(const std::string &id) const;
+
+ private:
+  PropertyDesc &add_raw(std::string id, std::string label, Type type, Value default_value);
 };
+
+/** One piece of data and its description: enough to show, change or save it.
+ * Blender calls this a PointerRNA. Only valid during one call (it holds a raw pointer). */
+struct Ref {
+  const StructDesc *desc = nullptr;
+  void *data = nullptr;
+
+  explicit operator bool() const
+  {
+    return desc && data;
+  }
+};
+
+/** `value` kept inside the property's min/max (each component for vec3). */
+Value clamp(const PropertyDesc &desc, Value value);
 
 /** Named values, e.g. the inputs an operator runs with. */
 class Values {
@@ -68,6 +110,12 @@ class Values {
   bool has(const std::string &id) const
   {
     return values_.contains(id);
+  }
+  /** The value of any type, or null. */
+  const Value *find(const std::string &id) const
+  {
+    auto it = values_.find(id);
+    return it == values_.end() ? nullptr : &it->second;
   }
   /** The value, or `fallback` when it is missing or has another type. */
   template<class T> T get(const std::string &id, T fallback = {}) const

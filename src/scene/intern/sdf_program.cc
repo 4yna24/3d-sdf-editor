@@ -4,11 +4,6 @@
 
 namespace scene {
 
-static base::mat4 object_matrix(const Transform &t)
-{
-  return glm::translate(base::mat4(1.0f), t.location) * glm::mat4_cast(t.rotation) *
-         glm::scale(base::mat4(1.0f), base::vec3(t.scale));
-}
 
 sdf::Program sdf_program(const Scene &scene)
 {
@@ -27,8 +22,13 @@ sdf::Program sdf_program(const Scene &scene)
     prim.combine = shape->combine;
     prim.object_id = id;
     std::copy(shape->params.begin(), shape->params.end(), prim.params);
-    /* TODO: scale also scales distances; multiply the result by scale. */
-    prim.inverse_transform = glm::inverse(object_matrix(ob.transform));
+    prim.inverse_transform = glm::inverse(matrix(ob.transform));
+    /* The formula runs in object space, where scale is gone. Scaling by 2 makes the real
+     * distance 2x the object-space one. With uneven scale there is no single factor; the
+     * smallest one gives a distance that is never too big, so ray marching never steps
+     * through a surface (it only takes a few more steps). */
+    const base::vec3 s = glm::abs(ob.transform.scale);
+    prim.distance_scale = glm::min(s.x, glm::min(s.y, s.z));
     prim.color = base::vec4(shape->material.color, 1.0f);
   }
   return program;

@@ -42,6 +42,12 @@ bool remove_object(Scene &scene, ObjectId id);
 Object *find_object(Scene &scene, ObjectId id);
 const Object *find_object(const Scene &scene, ObjectId id);
 
-/* TODO(roadmap 3): select, rename, set_transform, collections. */
+/** Select an object and make it active. `extend` = keep the others selected (Shift+click).
+ * An id that does not exist changes nothing. */
+void select(Scene &scene, ObjectId id, bool extend);
+void deselect_all(Scene &scene);
+bool is_selected(const Scene &scene, ObjectId id);
+
+/* TODO(roadmap 3): rename, set_transform, collections. */
 
 }  // namespace scene

@@ -19,9 +19,16 @@ using ShapeTypeId = std::string; /* "sphere", "box": the id of a registered Shap
 
 struct Transform {
   base::vec3 location{0.0f};
-  base::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
-  float scale = 1.0f; /* One number: uneven scale breaks SDF distances. */
+  /* Euler angles in radians, applied X, then Y, then Z (Blender's default "XYZ").
+   * Stored as the user typed them, not as a quaternion, so 190° stays 190° and does not
+   * come back as -170°. The UI shows degrees. */
+  base::vec3 rotation{0.0f};
+  /* Per axis. Uneven scale makes SDF distances inexact; sdf_program() fixes that, see there. */
+  base::vec3 scale{1.0f};
 };
+
+/** Object space → world space: scale, then rotate, then move. */
+base::mat4 matrix(const Transform &t);
 
 struct Material {
   base::vec3 color{0.8f};

@@ -30,6 +30,7 @@ struct Primitive {
   uint32_t object_id = 0;
   float params[8] = {};
   base::mat4 inverse_transform{1.0f};
+  float distance_scale = 1.0f; /* Object-space distance → world distance. See scene::sdf_program. */
   base::vec4 color{0.8f, 0.8f, 0.8f, 1.0f};
 };
 

@@ -29,7 +29,7 @@ float distance(const Program &program, base::vec3 p)
   float d = 1e10f;
   for (const Primitive &prim : program.prims) {
     /* TODO: the other combine operators. */
-    d = std::min(d, primitive_distance(prim, p));
+    d = std::min(d, primitive_distance(prim, p) * prim.distance_scale);
   }
   return d;
 }
