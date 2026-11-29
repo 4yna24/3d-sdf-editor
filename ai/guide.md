@@ -31,7 +31,9 @@ Roadmap steps 1 and 2 are done.
 - Properties: Blender's tab column. Object tab → Transform (location, rotation in degrees, scale) can be edited.
   Other tabs are placeholders. Tabs depend on the object type (Shape, Light, Camera).
 
-The 3D Viewport is still an empty box.
+- 3D Viewport: ray marched shapes, lit by the first Light, ground grid with X/Y axes.
+  Editing in Properties updates it live. View → Fly Navigation: WASD + mouse, Q/E down/up,
+  wheel = speed, Esc or click stops.
 
 ## Only 3 files matter right now
 
@@ -87,7 +89,7 @@ List the stubs of a step: `grep -rn "TODO(roadmap 3" src`
 
 | Step | Where |
 |---|---|
-| 5. Viewport drawing | `gpu/*.hh`, `sdf/glsl/sdf_library.glsl`, `draw/`, `editors/space_view3d/` |
+| 5. ~~Viewport drawing, fly camera~~ (done). Still: orbit camera, selection outline, shadows | `draw/engines/raymarch/`, `editors/space_view3d/` |
 | 6. Click to select | `sdf/raycast.hh`, `view3d.select` in the View3D keymap |
 | 7. Mesh mode | `sdf/mesher.hh`, `base/thread_pool.hh`, `wm/jobs.hh`, `draw/engines/mesh/` |
 | 8. Preferences | `prefs/intern/prefs.cc`, `space_preferences/`, a second window |

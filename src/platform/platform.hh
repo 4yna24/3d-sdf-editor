@@ -28,6 +28,10 @@ bool poll_event(Event &e);
 
 double time_seconds();
 
+/** Capture the mouse: hide the cursor and keep it in the window, so it can move without limit
+ * (fly mode). Read how far it moved from Event::mouse_delta. */
+void set_mouse_captured(Window *win, bool captured);
+
 /** Gives gpu::init() the OpenGL functions, without gpu knowing about SDL. */
 using GLProc = void (*)();
 using GLLoader = GLProc (*)(const char *name);

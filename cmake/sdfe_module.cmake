@@ -46,3 +46,22 @@ function(sdfe_set_warnings target)
     target_compile_options(${target} PRIVATE -Wall -Wextra)
   endif()
 endfunction()
+
+#   sdfe_embed_text(<target> <name> <files...>)
+# Puts the files, one after the other, into the program as `extern const char <name>[]`.
+# Used for shaders: GLSL has no #include, and the program does not have to find files at runtime.
+# Editing one of the files makes the next build update the text.
+function(sdfe_embed_text target name)
+  set(text "")
+  foreach(file IN LISTS ARGN)
+    get_filename_component(file ${file} ABSOLUTE)
+    file(READ ${file} part)
+    string(APPEND text "${part}\n")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${file})
+  endforeach()
+  set(out ${CMAKE_CURRENT_BINARY_DIR}/${name}.cc)
+  file(CONFIGURE OUTPUT ${out}
+       CONTENT "/* Made by sdfe_embed_text() in cmake/sdfe_module.cmake. Do not edit. */\nextern const char ${name}[];\nconst char ${name}[] = R\"SDFE(@text@)SDFE\";\n"
+       @ONLY)
+  target_sources(${target} PRIVATE ${out})
+endfunction()

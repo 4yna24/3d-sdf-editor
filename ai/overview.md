@@ -30,7 +30,7 @@ Each step ends with a working program. Stubs for a step: `grep -rn "TODO(roadmap
 | 2 | `wm`: main loop, event order, area tree, drag edges, editor type button, File → Quit | done |
 | 3 | `props` paths, `scene` functions, operators, undo | **next** |
 | 4 | Outliner and Properties: add, delete, select, rename, edit values | |
-| 5 | Viewport: orbit camera, ray march engine on the GPU | |
+| 5 | Viewport: ray march engine on the GPU, fly camera | done (orbit camera later) |
 | 6 | Click to select (picking) | |
 | 7 | Mesh mode (mesher in background jobs) | |
 | 8 | Edit → Preferences (second window) | |

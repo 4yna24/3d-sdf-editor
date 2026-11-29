@@ -95,6 +95,7 @@ class WindowManager {
   bool quit_ = false;
   bool drawing_ = false;
   int redraw_frames_ = 0; /* Frames still to draw. 0 = sleep until the next event. */
+  double last_timer_ = 0.0; /* When the last Timer event was sent (modal_timer). */
   base::vec2 mouse_{0.0f};
   ui::Cursor cursor_ = ui::Cursor::Arrow;
   /* Where run_operator() runs. Only set during one event or one area draw. */

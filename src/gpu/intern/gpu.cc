@@ -36,4 +36,20 @@ void clear(base::vec4 color)
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
+void draw_fullscreen_triangle()
+{
+  /* The core profile needs a vertex array object bound, even with no vertex data. */
+  static GLuint empty_vao = 0;
+  if (!empty_vao) {
+    glGenVertexArrays(1, &empty_vao);
+  }
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_BLEND);
+  glDisable(GL_CULL_FACE);
+  glDisable(GL_SCISSOR_TEST);
+  glBindVertexArray(empty_vao);
+  glDrawArrays(GL_TRIANGLES, 0, 3);
+  glBindVertexArray(0);
+}
+
 }  // namespace gpu

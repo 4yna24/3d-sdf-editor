@@ -1,6 +1,7 @@
 #include "platform/platform.hh"
 
 #include <SDL3/SDL.h>
+#include <imgui.h>
 #include <imgui_impl_sdl3.h>
 
 #include "base/log.hh"
@@ -109,6 +110,19 @@ bool poll_event(Event &e)
 double time_seconds()
 {
   return double(SDL_GetTicksNS()) / 1e9;
+}
+
+void set_mouse_captured(Window *win, bool captured)
+{
+  SDL_SetWindowRelativeMouseMode(win->sdl, captured);
+  /* ImGui's SDL backend sets the cursor every frame; it must not show it again while captured. */
+  ImGuiIO &io = ImGui::GetIO();
+  if (captured) {
+    io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+  }
+  else {
+    io.ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
+  }
 }
 
 GLLoader gl_loader()

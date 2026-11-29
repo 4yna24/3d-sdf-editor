@@ -54,6 +54,11 @@ void WindowManager::close_windows()
   if (windows_.empty()) {
     return;
   }
+  /* Editors may hold GPU data (the viewport image). Free them while the OpenGL context exists. */
+  workspaces_.clear();
+  for (auto &win : windows_) {
+    win->topbar.reset();
+  }
   platform::imgui_shutdown();
   for (auto &win : windows_) {
     platform::destroy_window(win->native);
@@ -98,6 +103,15 @@ void WindowManager::run()
     /* 2. Send each event to a handler. */
     while (!quit_ && platform::poll_event(e)) {
       handle_event(e);
+    }
+    /* 2b. A modal operator that asked for a timer gets one Timer event per frame. */
+    if (modal_.type && modal_.type->modal_timer && !quit_) {
+      const double now = platform::time_seconds();
+      platform::Event tick;
+      tick.type = EventType::Timer;
+      tick.dt = float(std::min(now - last_timer_, 0.1)); /* No big jump after a stall. */
+      last_timer_ = now;
+      handle_event(tick);
     }
     /* 3. Collect finished background jobs. */
     if (jobs_.collect_finished()) {
@@ -252,6 +266,7 @@ Result WindowManager::call_operator(const OperatorType &ot,
   if (r == Result::Running) {
     if (ot.modal && ctx.window) {
       modal_ = {&ot, args, ctx.window, ctx.area ? ctx.area->id : 0};
+      last_timer_ = platform::time_seconds();
     }
     else {
       r = Result::Cancelled;

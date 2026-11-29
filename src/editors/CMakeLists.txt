@@ -4,6 +4,8 @@ sdfe_add_module(editors
     screen/screen_ops.cc
     space_topbar/space_topbar.cc
     space_view3d/space_view3d.cc
+    space_view3d/camera.cc
+    space_view3d/view3d_fly.cc
     space_outliner/space_outliner.cc
     space_properties/space_properties.cc
     space_preferences/space_preferences.cc

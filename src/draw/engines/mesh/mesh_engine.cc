@@ -9,6 +9,10 @@ class MeshEngine : public Engine {
  public:
   void sync(const scene::Scene & /*scene*/) override {}
   void draw(const View & /*view*/, gpu::Framebuffer & /*target*/) override {}
+  bool available() const override
+  {
+    return false;
+  }
 };
 
 void register_mesh_engine()

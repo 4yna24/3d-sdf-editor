@@ -1,7 +1,8 @@
 # Rendering
 
-**Status:** not started (step 5). Only `sd_sphere`, `sd_box` and the CPU `sdf::distance()` exist.
-The viewport shows a text label. The engine registry exists, so the mode switch works.
+**Status:** ray march mode works: shapes, one point light (or a headlight), ground grid, fly camera.
+It renders into one image per viewport, only when something changed. Not yet: orbit camera, shadows,
+selection outline, depth for overlays, mesh mode.
 **Code:** math and mesher in `src/sdf/`, drawing in `src/draw/`, OpenGL in `src/gpu/`,
 camera in `src/editors/space_view3d/`. Every file: [map.md](map.md).
 
@@ -83,8 +84,11 @@ Preferences → System can force a choice.
 Not a scene object. Each 3D Viewport has its own, saved with the layout.
 
 ```
-ViewportCamera:  target, distance, yaw, pitch, fov, ortho
+ViewportCamera:  position, yaw, pitch, fov        (editors/space_view3d/camera.hh)
 ```
+
+Now: **View → Fly Navigation** (`view3d.fly`): mouse looks, WASD moves, Q/E down/up, wheel = speed,
+Esc / Enter / click stops and the camera stays. Planned (orbit, Blender's default):
 
 | Input | Action (`view3d.*` operators) |
 |---|---|

@@ -5,6 +5,7 @@
 #include <string>
 
 #include "base/rect.hh"
+#include "gpu/texture.hh"
 #include "props/props.hh"
 
 namespace ui {
@@ -37,6 +38,12 @@ bool shift_down();
  * `width` 0 = the rest of the width. */
 void begin_column(const char *id, float width);
 void end_column();
+
+/** Show a texture filling `rect` (window units), e.g. the viewport image. Not a widget: the
+ * mouse goes past it to the editor's keymap. */
+void image(const gpu::Texture &texture, const base::Rect &rect);
+/** Window units → pixels. 2 on a HiDPI screen. An image for `rect` needs rect.w * this pixels. */
+float pixel_scale();
 
 /** A collapsible panel ("Transform"). True while open; no end call needed. */
 bool panel(const std::string &label);

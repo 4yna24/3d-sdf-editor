@@ -1,10 +1,136 @@
-#version 330 core
 // Ray march fragment shader: one ray per pixel through the SDF program.
-// TODO(roadmap 5): include sdf/glsl/sdf_library.glsl, loop over the primitives buffer, write depth.
+//
+// Not a complete file: raymarch_engine.cc puts "#version", "#define MAX_PRIMITIVES" and
+// sdf/glsl/sdf_library.glsl (sd_primitive) in front of it. See draw/CMakeLists.txt.
+//
+// Colors are computed in linear light and turned into screen colors (gamma) at the end.
 
+// One primitive. Same layout as GpuPrimitive in draw/intern/gpu_scene.cc (std140).
+struct Primitive {
+  mat4 inverse_transform;  // world → object space
+  vec4 params0;            // params[0..3]
+  vec4 params1;            // params[4..7]
+  vec4 color;
+  ivec4 info;              // x = type (PRIM_*), y = combine, z = object id
+  vec4 extra;              // x = distance scale (uneven scale, see scene::sdf_program)
+};
+
+layout(std140) uniform Primitives
+{
+  Primitive prims[MAX_PRIMITIVES];
+};
+
+uniform int prim_count;
+uniform mat4 inv_view_proj;  // screen → world
+uniform vec3 camera_pos;
+uniform int has_light;
+uniform vec3 light_pos;
+
+in vec2 ndc;  // this pixel, -1..1 on both axes
 out vec4 frag_color;
+
+const int MAX_STEPS = 160;
+const float MAX_DISTANCE = 1000.0;
+const vec3 BACKGROUND = vec3(0.045);
+const vec3 GRID_COLOR = vec3(0.16);
+const vec3 X_AXIS_COLOR = vec3(0.6, 0.12, 0.15);
+const vec3 Y_AXIS_COLOR = vec3(0.25, 0.5, 0.1);
+
+// The distance from p to the nearest shape. `hit` = index of that shape.
+// TODO(later): combine operators (prims[i].info.y): smooth union, subtract, intersect.
+float map(vec3 p, out int hit)
+{
+  float d = 1e10;
+  hit = -1;
+  for (int i = 0; i < prim_count; i++) {
+    vec3 local = (prims[i].inverse_transform * vec4(p, 1.0)).xyz;
+    float di = sd_primitive(prims[i].info.x, local, prims[i].params0, prims[i].params1) *
+               prims[i].extra.x;
+    if (di < d) {
+      d = di;
+      hit = i;
+    }
+  }
+  return d;
+}
+
+float map(vec3 p)
+{
+  int unused;
+  return map(p, unused);
+}
+
+// The surface normal: the direction in which the distance grows fastest.
+// Four samples in a tetrahedron (Inigo Quilez, "normals for an SDF").
+vec3 normal_at(vec3 p)
+{
+  const float e = 0.0005;
+  const vec2 k = vec2(1.0, -1.0);
+  return normalize(k.xyy * map(p + k.xyy * e) + k.yyx * map(p + k.yyx * e) +
+                   k.yxy * map(p + k.yxy * e) + k.xxx * map(p + k.xxx * e));
+}
+
+// 1 on a grid line, 0 between lines. fwidth() keeps lines one pixel wide at any distance.
+float grid_lines(vec2 coord, float spacing)
+{
+  vec2 g = coord / spacing;
+  vec2 lines = abs(fract(g - 0.5) - 0.5) / fwidth(g);
+  return 1.0 - min(min(lines.x, lines.y), 1.0);
+}
+
+float axis_line(float coord)
+{
+  return 1.0 - min(abs(coord) / fwidth(coord), 1.0);
+}
 
 void main()
 {
-  frag_color = vec4(0.0);
+  // The ray of this pixel: from the camera through the pixel on the near plane.
+  vec4 near = inv_view_proj * vec4(ndc, -1.0, 1.0);
+  vec4 far = inv_view_proj * vec4(ndc, 1.0, 1.0);
+  vec3 dir = normalize(far.xyz / far.w - near.xyz / near.w);
+  vec3 origin = camera_pos;
+
+  // March: step forward by the distance to the nearest shape; nothing is closer, so it is safe.
+  float t = 0.0;
+  int hit = -1;
+  for (int i = 0; i < MAX_STEPS && t < MAX_DISTANCE; i++) {
+    int h;
+    float d = map(origin + dir * t, h);
+    if (d < 0.0005 * max(t, 1.0)) {
+      hit = h;
+      break;
+    }
+    t += d;
+  }
+
+  vec3 color = BACKGROUND;
+  if (hit >= 0) {
+    vec3 p = origin + dir * t;
+    vec3 n = normal_at(p);
+    vec3 to_light = has_light == 1 ? normalize(light_pos - p) : -dir;
+    float diffuse = max(dot(n, to_light), 0.0);
+    float facing = max(dot(n, -dir), 0.0);  // a little light from the camera, so no side is black
+    color = prims[hit].color.rgb * (0.04 + 0.75 * diffuse + 0.2 * facing);
+  }
+
+  // Ground grid on z = 0, as in Blender: 1 m lines, brighter 10 m lines, red X and green Y axis.
+  // Computed for every pixel, because fwidth() needs its neighbours to run the same code.
+  float t_floor = abs(dir.z) > 1e-6 ? -origin.z / dir.z : -1.0;
+  vec3 floor_p = origin + dir * t_floor;
+  float minor = grid_lines(floor_p.xy, 1.0);
+  float major = grid_lines(floor_p.xy, 10.0);
+  float x_axis = axis_line(floor_p.y);
+  float y_axis = axis_line(floor_p.x);
+  bool floor_visible = t_floor > 0.0 && (hit < 0 || t_floor < t);
+  if (floor_visible) {
+    // Fade out far away and when looking along the floor, where lines would flicker.
+    float fade = exp(-t_floor * 0.02) * smoothstep(0.0, 0.08, abs(dir.z));
+    float strength = hit < 0 ? 1.0 : 0.35;  // fainter over shapes below the floor
+    color = mix(color, GRID_COLOR, max(minor * 0.5, major) * fade * strength);
+    color = mix(color, X_AXIS_COLOR, x_axis * fade * strength);
+    color = mix(color, Y_AXIS_COLOR, y_axis * fade * strength);
+  }
+
+  frag_color = vec4(pow(color, vec3(1.0 / 2.2)), 1.0);
 }

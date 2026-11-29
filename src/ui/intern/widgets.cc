@@ -186,6 +186,21 @@ void end_column()
   ImGui::EndChild();
 }
 
+void image(const gpu::Texture &texture, const base::Rect &rect)
+{
+  /* OpenGL images start at the bottom row, ImGui at the top: flip v. */
+  ImGui::GetWindowDrawList()->AddImage(ImTextureID(texture.id()),
+                                       {rect.x, rect.y},
+                                       {rect.x + rect.w, rect.y + rect.h},
+                                       {0.0f, 1.0f},
+                                       {1.0f, 0.0f});
+}
+
+float pixel_scale()
+{
+  return ImGui::GetIO().DisplayFramebufferScale.x;
+}
+
 bool panel(const std::string &label)
 {
   return ImGui::CollapsingHeader(label.c_str(), ImGuiTreeNodeFlags_DefaultOpen);

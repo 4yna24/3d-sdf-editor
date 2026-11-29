@@ -53,6 +53,7 @@ Event event_from_sdl(const SDL_Event &ev)
     case SDL_EVENT_MOUSE_MOTION:
       e.type = EventType::MouseMove;
       e.mouse = {ev.motion.x, ev.motion.y};
+      e.mouse_delta = {ev.motion.xrel, ev.motion.yrel};
       break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:

@@ -20,7 +20,10 @@ Each module is one folder in `src/`. Inside it:
 | How a menu is drawn (labels, hotkey text, greyed out) | [wm/intern/menu.cc](../src/wm/intern/menu.cc) |
 | A hotkey (Ctrl+Q, Ctrl+Z) | [wm/intern/wm_operators.cc](../src/wm/intern/wm_operators.cc) |
 | A hotkey (Ctrl+N, Ctrl+S) | [editors/file/file_ops.cc](../src/editors/file/file_ops.cc) |
-| What the 3D Viewport header shows | [editors/space_view3d/space_view3d.cc](../src/editors/space_view3d/space_view3d.cc) |
+| What the 3D Viewport header shows, when it renders | [editors/space_view3d/space_view3d.cc](../src/editors/space_view3d/space_view3d.cc) |
+| Fly mode keys and speed | [editors/space_view3d/view3d_fly.cc](../src/editors/space_view3d/view3d_fly.cc) |
+| The viewport camera (start position, field of view) | [editors/space_view3d/camera.cc](../src/editors/space_view3d/camera.cc) |
+| How shapes look in the viewport (light, grid, colors) | [draw/engines/raymarch/shaders/raymarch.frag.glsl](../src/draw/engines/raymarch/shaders/raymarch.frag.glsl) |
 | Colors and spacing of the UI | [ui/intern/theme.cc](../src/ui/intern/theme.cc) |
 | A button, label or menu widget | [ui/intern/widgets.cc](../src/ui/intern/widgets.cc) |
 | What objects hold (name, transform, shape) | [scene/object.hh](../src/scene/object.hh) |
@@ -78,7 +81,10 @@ One folder per editor type (`space_*`) or operator group.
 |---|---|
 | **screen/screen_ops.cc** | `screen.area_move` (modal: drag edge, Esc undoes), `screen.space_type_set`. |
 | **space_topbar/space_topbar.cc** | Top bar editor. Registers the File and Edit menus. Draws workspace tabs (not clickable yet). |
-| **space_view3d/space_view3d.cc** | 3D Viewport editor: View/Add menus (empty), Ray march \| Mesh switch, placeholder text. |
+| **space_view3d/space_view3d.cc** | 3D Viewport editor: View menu (Fly), Ray march \| Mesh switch. Owns its camera, engine and image; renders only when something changed. |
+| **space_view3d/camera.hh/.cc** | `ViewportCamera`: position, yaw, pitch, fov → view and projection matrix. Not a scene object. |
+| **space_view3d/view3d_fly.cc** | `view3d.fly`: modal operator, WASD + mouse, uses Timer events. |
+| space_view3d/view3d_intern.hh | Shared inside the folder: `viewport_camera(area)`. |
 | **file/file_ops.cc** | `file.new` works. `file.open/save/save_as` are greyed out. Export submenu. Ctrl+N/O/S. |
 | **space_outliner/space_outliner.cc** | Collection tree. Click selects (runs `object.select`), Shift+click adds. |
 | **space_properties/space_properties.cc** | Tab registry (`register_tab`), tab column, Object tab (Transform), Shape tab (radius, size). Other tabs are placeholders. |
@@ -90,10 +96,10 @@ One folder per editor type (`space_*`) or operator group.
 
 | Header | Code | What is in it |
 |---|---|---|
-| **window_manager.hh** | **intern/window_manager.cc** | `WindowManager`: `run()`, `handle_event()`, `run_operator()`, `call_operator()`, `send_notifiers()`, `draw()`, `draw_area()`. |
+| **window_manager.hh** | **intern/window_manager.cc** | `WindowManager`: `run()` (also sends Timer events to a modal operator), `handle_event()`, `run_operator()`, `call_operator()`, `send_notifiers()`, `draw()`, `draw_area()`. |
 | **screen.hh** | **intern/screen.cc** | `Area`, `ScreenNode` (split tree), `Screen::layout/area_at/split_at`, `Workspace`, `make_split/make_area`. |
 | **editor.hh** | **intern/editor.cc** | `Editor` (base class of every editor), `EditorType`, its registry. |
-| **operator.hh** | **intern/operator.cc** | `OperatorType` (`poll/exec/invoke/modal`), `Result`, its registry. |
+| **operator.hh** | **intern/operator.cc** | `OperatorType` (`poll/exec/invoke/modal`, `modal_timer`), `Result`, its registry. |
 | **keymap.hh** | **intern/keymap.cc** | `Keymap`, `KeymapItem` (key → operator id), `shortcut_text()`. |
 | **menu.hh** | **intern/menu.cc** | `MenuType` (list of operator ids), `draw_menu()`. |
 | **context.hh** | **intern/context.cc** | `Context`: what every editor and operator gets. |
@@ -103,16 +109,17 @@ One folder per editor type (`space_*`) or operator group.
 | jobs.hh | — | *stub* (step 7): background jobs. |
 | tests/test_screen.cc | | Layout fills the screen; edges can be found and moved. |
 
-### draw — `src/draw/` (3D view drawing, all *stub* until step 5)
+### draw — `src/draw/` (3D view drawing)
 
 | File | What is in it |
 |---|---|
 | **engine.hh**, **intern/engine.cc** | `Engine` interface, `EngineType` registry, `register_engines()`. The registry works: the viewport switch reads it. |
-| engines/raymarch/ | *stub*: engine + `shaders/raymarch.frag.glsl`. |
-| engines/mesh/ | *stub* (step 7). |
-| gpu_scene.hh, intern/gpu_scene.cc | *stub*: the scene on the GPU. |
-| overlay/ | *stub*: grid, light icons, selection outline. |
-| view.hh | `View`: view + projection matrix, size. |
+| **engines/raymarch/raymarch_engine.cc** | Compiles the shader, sets its uniforms, draws one full-screen triangle into the viewport image. |
+| **engines/raymarch/shaders/raymarch.frag.glsl** | The ray marcher: march, normal, light, ground grid. Glued after `sdf_library.glsl` by CMake. |
+| engines/mesh/ | *stub* (step 7). `available()` = false, so the viewport shows a note. |
+| **gpu_scene.hh**, **intern/gpu_scene.cc** | `sdf_program()` → uniform buffer (std140, max 96 shapes), and the first light. |
+| overlay/ | *stub*: light icons, selection outline. (The grid is in the ray march shader for now.) |
+| **view.hh** | `View`: view + projection matrix, size, camera position. |
 
 ### io — `src/io/`
 
@@ -152,7 +159,7 @@ One folder per editor type (`space_*`) or operator group.
 | File | What is in it |
 |---|---|
 | **sdf.hh**, **intern/sdf.cc** | `Primitive`, `Program`, `distance()`. sdf.cc compiles the GLSL file as C++. |
-| **glsl/sdf_library.glsl** | `sd_sphere`, `sd_box`. Shared by CPU and GPU. |
+| **glsl/sdf_library.glsl** | `sd_sphere`, `sd_box`, `sd_primitive()` (the type switch). Shared by CPU and GPU. |
 | raycast.hh | *stub* (step 6): picking. |
 | mesher.hh | *stub* (step 7). |
 | tests/test_sdf.cc | Sphere, box, empty program. |
@@ -168,15 +175,17 @@ One folder per editor type (`space_*`) or operator group.
 
 | File | What is in it |
 |---|---|
-| **gpu.hh**, **intern/gpu.cc** | `init()` (loads OpenGL with glad), `clear()`, `set_viewport()`. |
-| buffer.hh, shader.hh, texture.hh, framebuffer.hh | *stub* (step 5). |
+| **gpu.hh**, **intern/gpu.cc** | `init()` (loads OpenGL with glad), `clear()`, `set_viewport()`, `draw_fullscreen_triangle()`. |
+| **shader.hh**, **intern/shader.cc** | `Shader`: compile + link (logs GLSL errors), set uniforms. |
+| **buffer.hh**, **intern/buffer.cc** | `UniformBuffer`: upload, bind. |
+| **texture.hh**, **framebuffer.hh**, **intern/framebuffer.cc** | `Texture`, `Framebuffer` (an offscreen image). |
 
 ### platform — `src/platform/` (the only module that uses SDL)
 
 | File | What is in it |
 |---|---|
-| **platform.hh**, **intern/platform.cc** | SDL init, windows, `wait_event/poll_event`, `gl_loader()`, ImGui's SDL backend. |
-| **event.hh**, **intern/event.cc** | Our `Event`, `Key`, `MouseButton`. SDL event → `Event`. `key_name()`. |
+| **platform.hh**, **intern/platform.cc** | SDL init, windows, `wait_event/poll_event`, `gl_loader()`, `set_mouse_captured()`, ImGui's SDL backend. |
+| **event.hh**, **intern/event.cc** | Our `Event` (with `mouse_delta`, `dt` for Timer), `Key`, `MouseButton`. SDL event → `Event`. `key_name()`. |
 | intern/sdl_event.hh | Private: `event_from_sdl()`. |
 
 ### base — `src/base/` (small helpers, used by all)
@@ -196,7 +205,7 @@ One folder per editor type (`space_*`) or operator group.
 | File | What is in it |
 |---|---|
 | [CMakeLists.txt](../CMakeLists.txt) | Top build: adds every module, bottom to top. |
-| [cmake/sdfe_module.cmake](../cmake/sdfe_module.cmake) | `sdfe_add_module()` and `sdfe_add_tests()`, used by every module. |
+| [cmake/sdfe_module.cmake](../cmake/sdfe_module.cmake) | `sdfe_add_module()`, `sdfe_add_tests()`, `sdfe_embed_text()` (puts shader files into the program). |
 | [cmake/doctest_main.cc](../cmake/doctest_main.cc) | `main()` for the test programs. |
 | [extern/CMakeLists.txt](../extern/CMakeLists.txt) | Outside libraries. Uses the system copy if installed, else downloads it. |
 | [tools/check_layers.py](../tools/check_layers.py) | Fails if a module includes something not in its `USES` list. Runs with `ctest`. |

@@ -17,6 +17,7 @@ enum class EventType {
   MouseWheel,
   KeyDown,
   KeyUp,
+  Timer, /* Made by wm, not by the OS: one per frame while a modal operator asks for it. */
 };
 
 enum class MouseButton { None, Left, Middle, Right };
@@ -36,11 +37,13 @@ struct Modifiers {
 
 struct Event {
   EventType type = EventType::None;
-  base::vec2 mouse{0.0f}; /* Mouse position in the window. */
+  base::vec2 mouse{0.0f};       /* Mouse position in the window. */
+  base::vec2 mouse_delta{0.0f}; /* MouseMove: how far it moved. Also works while captured. */
   base::vec2 wheel{0.0f};
   MouseButton button = MouseButton::None;
   Key key = Key::Unknown;
   bool repeat = false; /* Key held down. */
+  float dt = 0.0f;     /* Timer: seconds since the last one. */
   Modifiers mods;
 };
 

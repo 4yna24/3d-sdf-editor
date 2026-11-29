@@ -18,6 +18,11 @@ class Engine {
   virtual ~Engine() = default;
   virtual void sync(const scene::Scene &scene) = 0;                    /* Pick up changes. */
   virtual void draw(const View &view, gpu::Framebuffer &target) = 0; /* Draw the image. */
+  /** False = this mode is not written yet; the viewport shows a note instead. */
+  virtual bool available() const
+  {
+    return true;
+  }
 };
 
 struct EngineType {

@@ -16,4 +16,8 @@ const char *glsl_version();
 void set_viewport(int x, int y, int width, int height);
 void clear(base::vec4 color);
 
+/** Draw one triangle that covers the whole target. The vertex shader makes the corners from
+ * gl_VertexID, so no vertex data is needed (see the ray march engine). */
+void draw_fullscreen_triangle();
+
 }  // namespace gpu

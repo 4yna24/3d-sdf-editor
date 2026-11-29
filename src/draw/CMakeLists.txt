@@ -12,3 +12,9 @@ sdfe_add_module(draw
     sdf
     base
 )
+
+# The ray march fragment shader: the shared SDF formulas first, then the shader itself.
+sdfe_embed_text(sdfe_draw raymarch_fragment_source
+  ${PROJECT_SOURCE_DIR}/src/sdf/glsl/sdf_library.glsl
+  engines/raymarch/shaders/raymarch.frag.glsl
+)

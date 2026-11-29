@@ -2,6 +2,9 @@
 sdfe_add_module(gpu
   SOURCES
     intern/gpu.cc
+    intern/shader.cc
+    intern/buffer.cc
+    intern/framebuffer.cc
   USES
     base
   LIBS
