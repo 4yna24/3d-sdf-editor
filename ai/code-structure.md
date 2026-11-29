@@ -1,349 +1,185 @@
 # Code structure
 
-How the code is split, where each thing lives, and who calls whom.
+The rules of the code, and the patterns every part uses.
+For *where* a file is, see [map.md](map.md).
 
-It follows the layout of Blender's own source code (2.8 and newer), made smaller. The last table maps our
-modules to Blender's, so Blender's code can be read as an example.
+The layout follows Blender's source (2.8 and newer), made smaller. The last table maps our names
+to Blender's, so Blender's code can be read as an example.
 
 ## Two rules
 
-1. **Layers.** The code is split into modules, stacked in layers. A module may call modules *below* it.
-   It never calls a module *above* it by name.
-2. **Calling up goes through registration.** When lower code must run higher code, the higher code
-   registers itself at startup (a struct of functions, or a class that implements an interface).
-   The lower code only knows that interface.
+1. **Layers.** Each folder in `src/` is a module. A module may include modules *below* it, never above.
+2. **Calling up = registration.** When lower code must run higher code, the higher code registers
+   itself at startup (a struct of functions, or a class with virtual functions).
 
-Example: the window manager (`wm`) draws every area, but it does not know that an "Outliner" exists.
-At startup the Outliner registers an *editor type*. When an area shows the Outliner, `wm` calls
-`editor->draw_main()`, the same call it makes for every editor. So:
+Example: `wm` draws every area, but does not know the Outliner exists. The Outliner registers an
+*editor type*. `wm` calls `editor->draw_main()`, the same call for every editor.
 
-- the GUI does call the windows, but only through one interface;
-- a new editor type is added without touching `wm`;
-- each module can be built and tested without the modules above it.
-
-The same pattern is used for shape types, operators, menus, keymaps, Properties tabs and draw engines.
+The same pattern is used for: editor types, operators, menus, keymaps, shape types, draw engines,
+and later Properties tabs.
 
 ## Modules
 
-From top to bottom. "Uses" is the full list of modules it may include.
+Top to bottom. "Uses" = what it may include. The real list is `USES` in each `src/<module>/CMakeLists.txt`.
 
 | Module | Job | Uses |
 |---|---|---|
-| `app` | `main()`. Calls every module's `register_*()` function, builds the default layout, starts the loop. | everything |
-| `editors` | The editor types (Top bar, 3D Viewport, Outliner, Properties, Preferences) and the operators that belong to them (add object, select, orbit, save, ...). | all below |
-| `wm` | Window manager: OS windows, workspaces and area layout, main loop, sending events to the right place, operator system, keymaps, menus, notifiers, undo, background jobs, `Context`. Built-in operators: undo, redo, quit, `props.set`. | ui, platform, prefs, scene, props, base |
-| `draw` | Draws the 3D view: draw engines (ray march, mesh), overlays (grid, light icons, selection outline), keeps the scene on the GPU. | gpu, scene, sdf, base |
-| `io` | Scene file save/load, export (OBJ, STL, PNG). | scene, sdf, props, base |
-| `ui` | Widgets on top of Dear ImGui: buttons, number fields, menus, popups, tabs, theme, icons. Draws the right widget for any property from its description. | props, gpu, base |
-| `scene` | The data: document, scene, objects, collections, shape types, lights, cameras, selection, and the functions that change them. Turns the scene into an SDF program. No UI, no OpenGL. | sdf, props, base |
-| `prefs` | User preferences: the values and their load/save. | props, base |
-| `sdf` | SDF math only: distance functions, combine operators, a flat *SDF program* (list of primitives), ray march one ray, normals, bounds, mesher. The GLSL SDF library shared with the GPU. Knows nothing about objects or UI. | base |
-| `props` | The property system: describe a value once (name, type, range), then get / set / show / save it by name. | base |
-| `gpu` | Thin OpenGL wrapper: shader, buffer, texture, framebuffer, mesh. | base |
-| `platform` | SDL3: OS windows, OpenGL context, input events (turned into our own `Event`), file dialogs, clipboard, time. | base |
-| `base` | Math (GLM), ids, `Rect`, logging, json, thread pool, small helpers. | — |
+| `app` | `main()`, calls every `register_*()`, default layout. | everything |
+| `editors` | The editor types and their operators. | all below |
+| `wm` | Windows, area layout, main loop, events, operators, keymaps, menus, notifiers, undo. | ui, platform, prefs, scene, props, base |
+| `draw` | Draws the 3D view: engines (ray march, mesh), overlays. | gpu, scene, sdf, base |
+| `io` | Save/load, export. | scene, sdf, props, base |
+| `ui` | Widgets on top of ImGui. | props, gpu, base |
+| `scene` | The data: objects, shapes, selection. No UI, no OpenGL. | sdf, props, base |
+| `prefs` | User preferences. | props, base |
+| `sdf` | SDF math only. | base |
+| `props` | Property system: describe a value once, use it everywhere. | base |
+| `gpu` | Thin OpenGL wrapper. | base |
+| `platform` | SDL3: windows, events, OpenGL context. | base |
+| `base` | Math, `Rect`, ids, log, json. | — |
 
-Who may touch outside libraries:
+Outside libraries:
 
-- **SDL** only in `platform`. **OpenGL** only in `gpu`.
-- **ImGui** only in `ui` (its SDL backend sits in `platform`). Editors draw with `ui::` functions, not ImGui.
-- So replacing SDL, OpenGL (with Vulkan) or ImGui later changes one module.
+- **SDL** only in `platform`. **OpenGL** only in `gpu`. **ImGui** only in `ui` (its SDL backend in `platform`).
+- Editors draw with `ui::` functions, never ImGui directly.
+- So replacing SDL, OpenGL or ImGui changes one module.
 
-A small script, `tools/check_layers.py`, reads the `#include` lines and fails if a module includes something
-not in its "Uses" list. It runs with the tests.
-
-## Folders
-
-```
-CMakeLists.txt
-extern/                    outside libraries (fetched by CMake)
-tools/                     check_layers.py, small scripts
-src/
-  base/
-  platform/
-  gpu/
-  props/
-  sdf/
-    glsl/                  sdf_library.glsl (also compiled as C++)
-  prefs/
-  scene/
-    shapes/                one file per shape type: sphere.cc, box.cc, torus.cc, ...
-  ui/
-  io/
-  draw/
-    engines/raymarch/      engine + its shaders
-    engines/mesh/
-    overlay/               grid, light/camera icons, selection outline
-  wm/
-  editors/
-    screen/                layout operators: drag edge, split, join, maximise, change editor type
-    space_topbar/
-    space_view3d/
-    space_outliner/
-    space_properties/
-    space_preferences/
-    object/                object operators: add, delete, duplicate, rename, select
-    file/                  file operators: new, open, save, export
-  app/
-```
-
-Inside one module:
-
-```
-src/scene/
-  CMakeLists.txt           builds the "scene" library, links only the modules in its "Uses" list
-  scene.hh  object.hh ...  public headers: other modules include only these
-  intern/                  private code of this module
-  tests/                   tests of this module
-```
+`tools/check_layers.py` checks all of this. It runs with `ctest`.
 
 ## Who owns what
 
 ```
-App
- ├─ Document                the open file
- │   ├─ Scene               objects, collections, world, selection
- │   └─ file path, "modified" flag
- ├─ UndoStack
+main()
+ ├─ Document              the open file: Scene, file path, "modified"
  ├─ Preferences
- ├─ draw::GpuScene          the scene on the GPU, shared by all viewports
  └─ WindowManager
-     ├─ Workspaces[]        named layouts (each one is a Screen = area tree)
-     └─ Windows[]           OS windows
-         ├─ Top bar         global area: always there, cannot be split (later also a Status bar)
-         └─ Screen          the area tree of the workspace this window shows
+     ├─ UndoStack
+     ├─ Workspaces[]       named layouts, each one a Screen (area tree)
+     └─ Windows[]          OS windows
+         ├─ top bar        a global Area: always there, cannot be split
+         └─ shows one Workspace
              └─ Areas[]
-                 ├─ Editor  the editor shown now; holds its own state (viewport camera, scroll, ...)
-                 └─ editors shown here before, kept so switching back keeps their state
+                 ├─ editor     the editor shown now, with its own state
+                 └─ stashed    editors shown before (switching back keeps their state)
 ```
 
-- **State** (document, undo, preferences, windows) is owned by `App`. Code reaches it through `Context`.
-- **Types** (shape types, editor types, operator types, menus, keymaps, Properties tabs, draw engines) are
-  filled once at startup and only read after that. They live in global registries, as in Blender.
-- Long-lived links use **ids** (`ObjectId`, area id), never pointers. Pointers are only held during one call.
+- **State** lives in `main()` and `WindowManager`. Code reaches it through `Context`.
+- **Types** (editor types, operators, ...) are filled once at startup, then only read. Global registries.
+- Long-lived links use **ids** (`ObjectId`, area id), never pointers.
 
-`Context` is what every editor and operator gets. `wm` builds it for each event and each draw:
+## The patterns
 
-```cpp
-struct Context {
-  wm::WindowManager &wm;
-  wm::Window *window;              // where it happens (may be null, e.g. from a script)
-  wm::Area *area;
-  scene::Document &doc;
-  prefs::Preferences &prefs;
+Each one is short. Read the header for the details.
 
-  scene::Scene &scene();
-  scene::Object *active_object();
-  void notify(const Notifier &n);  // "something changed", see below
-};
-```
+### Context — [wm/context.hh](../src/wm/context.hh)
 
-## Windows, areas, editors
+What every editor and operator gets: `wm`, `window`, `area`, `doc`, `prefs`, plus
+`scene()`, `active_object()`, `notify()`. `wm` makes a new one for each event and each draw.
 
-```cpp
-// wm/editor.hh: what every editor type implements
-class Editor {
- public:
-  virtual ~Editor() = default;
-  virtual void draw_header(Context &) {}                          // editor's part of the area header
-  virtual void draw_main(Context &, Rect) = 0;                    // the area body
-  virtual bool on_notify(const Notifier &) { return true; }       // true = "redraw me"
-  virtual bool handle_event(Context &, const Event &) { return false; }  // rare; most input goes through keymaps
-  virtual json save_state() const { return {}; }
-  virtual void load_state(const json &) {}
-};
+### Editor — [wm/editor.hh](../src/wm/editor.hh)
 
-struct EditorType {
-  std::string id;       // "VIEW_3D"
-  std::string label;    // "3D Viewport", shown in the editor type button
-  std::string icon;
-  std::string keymap;   // "View3D": keymap used while the mouse is over this editor
-  std::function<std::unique_ptr<Editor>()> create;
-};
-```
+An editor implements `draw_main()`, and maybe `draw_header()`, `on_notify()`, `save_state()`.
+An `EditorType` (id, label, icon, keymap, `create`) is registered once.
 
-```cpp
-// wm/screen.hh: the area tree
-struct Area {
-  int id;
-  Rect rect;                                               // set by the layout
-  std::string editor_type;
-  std::unique_ptr<Editor> editor;
-  std::map<std::string, std::unique_ptr<Editor>> stashed;  // editors this area showed before
-  bool needs_redraw = true;
-};
+`wm` draws every area the same way: header with the editor type button, then `draw_header()`, then
+`draw_main()`. So a new editor gets the header, the type button and resizing for free.
 
-struct ScreenNode {                    // either a split or an area
-  std::unique_ptr<Area> area;          // set → this node is an area
-  Direction dir;                       // otherwise: a split with two children
-  float ratio;
-  std::unique_ptr<ScreenNode> a, b;
-};
-```
+### Area tree — [wm/screen.hh](../src/wm/screen.hh)
 
-`wm` draws for every area: the header (editor type button, then `editor->draw_header()`), then
-`editor->draw_main()`. Resizing, splitting and the type button are written once, in `wm` and `editors/screen`.
+A `ScreenNode` is either an area or a split (direction, ratio, two children).
+`Screen::layout()` gives every node its rectangle. Dragging an edge only changes a ratio.
 
-An area has a header region and a main region. Later, in the same way, a toolbar (T) and a sidebar (N).
+### Operator — [wm/operator.hh](../src/wm/operator.hh)
 
-The top bar is also an editor (`space_topbar`) placed in a global area. It shows the registered menus
-(File, Edit) and the workspace tabs. So it reuses the same code as every other area.
+Every change, and every menu item or hotkey, is an operator (`"file.new"`, `"screen.area_move"`).
 
-## Operators
+| Function | When |
+|---|---|
+| `poll` | Can it run now? No → greyed out in menus. |
+| `exec` | Does the work. Menus and scripts call this. |
+| `invoke` | Started by a click or key. Can read the mouse. Returns `Running` to become modal. |
+| `modal` | Gets every event while running (dragging an edge). Esc → `Cancelled`. |
 
-Every change to the data, and every action from a menu or a hotkey, is an operator.
+- Always run through `wm`: `ctx.wm.run_operator("file.new")`. `wm` checks `poll` and pushes undo.
+- Clicked during drawing → queued, runs right after the frame.
+- Menus and keymaps hold only operator ids.
 
-```cpp
-// wm/operator.hh
-enum class Result { Finished, Cancelled, Running, PassThrough };
+### Menu and keymap — [wm/menu.hh](../src/wm/menu.hh), [wm/keymap.hh](../src/wm/keymap.hh)
 
-struct OperatorType {
-  std::string id;              // "object.delete"
-  std::string label;           // "Delete": used in menus, undo history, search
-  std::string description;     // tooltip
-  props::StructDesc args;      // its inputs, described with the property system
-  bool undo = false;           // push one undo step when it finishes
+- A menu is a list of operator ids. `"-"` is a separator, `"menu:<id>"` a submenu.
+- A keymap is a list of "key → operator id". One per editor type, plus `"Window"`.
+- A menu item shows the operator's label and the hotkey found in the keymaps.
 
-  std::function<bool(const Context &)> poll;                                // can it run now? no → greyed out
-  std::function<Result(Context &, props::Values &)> exec;                   // the work, no mouse needed
-  std::function<Result(Context &, props::Values &, const Event &)> invoke;  // started by mouse or key
-  std::function<Result(Context &, props::Values &, const Event &)> modal;   // follows the mouse until done
-};
-```
+### Notifier and version — [wm/notifier.hh](../src/wm/notifier.hh)
 
-- `exec` does the work. Menus, scripts and "redo" call it.
-- `invoke` is used when started by a mouse click or key. It can read the mouse, then call `exec`,
-  or return `Running` to become **modal**.
-- `modal` gets every event while it runs: orbiting the view, dragging an area edge, and later G/R/S.
-  Esc or right click returns `Cancelled` and puts the old values back.
-- Operators always run through `wm`: `ctx.wm.run_operator("object.delete")`. `wm` checks `poll`, runs it,
-  and pushes undo when it finishes.
-- Menus and keymaps only hold operator ids. A menu item shows the operator's label, its hotkey from the
-  keymap, and is greyed out when `poll` says no.
-
-## Notifiers and versions: telling others that something changed
-
-There are two tools, for two different questions:
+Two tools for "something changed":
 
 | | Notifier | Version number |
 |---|---|---|
-| Question | "Which areas must redraw?" | "Exactly what must be updated (GPU data, meshes)?" |
+| Answers | Which areas must redraw? | What exactly must be updated (GPU, mesh)? |
 | Sent by | operators: `ctx.notify({Category::Object, Action::Changed, id})` | `scene` functions, on every change |
-| Read by | every editor's `on_notify()` | draw engines on `sync()`, background jobs |
+| Read by | `editor->on_notify()` → true = redraw | draw engines (later) |
 
-Notifiers are small messages, so the Outliner can ignore a radius change. Version numbers are exact: each
-object has a counter that goes up when it changes. An engine remembers the last number it saw and
-compares, so it never misses a change.
+## Event order
 
-## Undo
-
-- `wm::UndoStack` stores **copies of the scene**. Scenes are small (hundreds of objects, a few hundred bytes each).
-- When an operator with `undo = true` finishes, `wm` pushes a copy with the operator's label ("Delete").
-- Undo puts the previous copy back and sends an "everything changed" notifier.
-- Later, if scenes get big, only the changed objects are stored. Only `UndoStack` changes, the operators stay the same.
-
-## Who calls whom
-
-### Startup
+In `WindowManager::handle_event()`. The first one that uses the event stops it.
 
 ```
-main()                                         app
- ├─ platform::init()                           SDL, OpenGL context
- ├─ register_all()                             app: one line per module
- │    scene::register_shapes()                   sphere, box, torus, ...
- │    draw::register_engines()                   ray march, mesh
- │    editors::view3d::register_type()           editor type + its operators + its keymap
- │    editors::outliner::register_type()
- │    editors::object::register_operators()
- │    ...
- ├─ prefs::load()                              from the user config folder
- ├─ scene::new_document()                      default scene: a sphere and a light
- ├─ wm.open_window(default_layout())           top bar + Viewport | Outliner / Properties
- └─ wm.run()                                   main loop until Quit
-```
-
-### One pass of the main loop
-
-```
-wm.run():
-  1. wait for events                  platform (sleeps while nothing happens)
-  2. send each event to a handler     see "Event order" → operators change the scene
-  3. collect finished jobs            e.g. a new mesh is ready → notifier
-  4. give each notifier to every area editor->on_notify() → area.needs_redraw
-  5. draw windows that need it        per area: header, then editor->draw_main()
-```
-
-### Event order
-
-The first handler that uses an event stops it from going further.
-
-```
-1. running modal operator    dragging an edge, orbiting
-2. open menu or popup
-3. area edges                → starts "screen.area_move"
-4. area under the mouse:
-     a. widgets (ui)         a button or number field under the mouse
-     b. editor keymap        View3D: middle mouse → "view3d.orbit"
+1. a running modal operator      dragging an edge
+2. an open menu or popup
+3. an area edge                  → starts "screen.area_move"
+4. the area under the mouse:
+     a. a widget (ui)
+     b. the editor's keymap      View3D: middle mouse → "view3d.orbit" (later)
      c. editor->handle_event()
-5. window keymap             Ctrl+Z → "edit.undo", Ctrl+S → "file.save"
+5. the "Window" keymap           Ctrl+Z, Ctrl+Q, Ctrl+S
 ```
 
-### Example: dragging "Radius" in the Properties editor
+## Example: what happens on Ctrl+Q
 
 ```
-space_properties  draw_main(): Shape tab → for each property of the shape type: ui::property(...)
-ui                the number field is dragged; it reports the new value each frame
-space_properties  → ctx.wm.run_operator("props.set", {path: "objects/42/shape/radius", value})
-props             writes the value into the scene
-scene             object 42 version + 1
-props.set         ctx.notify({Object, Changed, 42})
-wm                Viewport and Properties: redraw.  Outliner: ignores it (only names matter there).
-space_view3d      draw_main(): GpuScene.sync() sees object 42 is newer → updates one entry on the GPU
-                  → draw engine draws → image shown in the area
-mouse released    ui reports "edit finished" → wm pushes one undo step: "Change Radius"
+platform    SDL key → Event{KeyDown, Q, ctrl}           platform/intern/event.cc
+wm          handle_event(): no modal, no popup, no edge, no widget,
+            editor keymap has nothing → "Window" keymap  wm/intern/window_manager.cc
+keymap      Ctrl+Q matches → "wm.quit"                  wm/intern/keymap.cc
+wm          call_operator(): poll ok → exec()
+wm.quit     ctx.wm.quit()                               wm/intern/wm_operators.cc
+wm          run() loop ends
 ```
 
-### Example: clicking in the viewport to select
+## Undo (step 3)
 
-```
-wm               mouse is over a View3D area → View3D keymap: left click → "view3d.select"
-view3d.select    invoke(): ray = camera.ray_from_pixel(mouse)              space_view3d
-                           hit = sdf::raycast(scene::sdf_program(scene), ray)   sdf → which object
-                           scene::select(scene, hit.object, extend = shift)     scene
-                           ctx.notify({Selection, Changed})
-wm               Viewport, Outliner and Properties redraw
-```
+- `UndoStack` will store **copies of the scene**. Scenes are small.
+- When an operator with `undo = true` finishes, `wm` pushes a copy with its label.
+- Undo puts the old copy back and sends an "everything changed" notifier.
 
-## Threads
+## Threads (step 7)
 
-- **Main thread:** events, UI, all scene changes, all OpenGL calls.
-- **Worker threads** (`base::ThreadPool`): mesher, CPU fallback renderer, export.
-- A job gets a **copy** of what it needs (e.g. one object's SDF program and a grid size), never the live scene.
-- When a job is done, its result goes into a queue. The main loop picks it up (`wm::Jobs`) and sends a notifier.
-- If the object changed while the job ran (its version is newer), the result is thrown away and a new job starts.
+- **Main thread:** events, UI, scene changes, all OpenGL.
+- **Workers** (`base::ThreadPool`): mesher, CPU renderer, export.
+- A job gets a **copy** of what it needs. Its result is picked up by the main loop (`wm::Jobs`).
+- If the object changed meanwhile (newer version), the result is thrown away.
 
 ## Adding something new
 
-| To add | Do this | You get for free |
-|---|---|---|
-| SDF shape (e.g. cone) | Formula + one `case` line in `sdf/glsl/sdf_library.glsl`. `scene/shapes/cone.cc`: label, icon, property list. | Add menu, Properties, save/load, undo, ray march, mesh, picking, export |
-| Editor type | `editors/space_<name>/`: an `Editor` subclass and `register_type()`. One line in `app/register.cc`. | Listed in every area's type button; header, resizing, layout saving |
-| Operator | An `OperatorType` in the module it belongs to, registered. | Can be put in any menu, keymap, button; undo |
-| Menu item | One line in the menu's list (an operator id). | Label, hotkey text, greyed out by `poll` |
-| Hotkey | One line in a keymap: key → operator id. | Shown in menus; editable in Preferences later |
-| Preference | One field + one property line in `prefs`. | Shown in Preferences, saved |
-| Viewport mode | `draw/engines/<name>/`: a `draw::Engine` subclass, registered. | Shown in the viewport mode switch |
-| Properties tab | Register a tab in `space_properties`: id, icon, `poll` (when to show), `draw`. | Appears in the tab column |
-| Export format | `io/export_<format>.cc` + an operator in `editors/file`. | Listed in File → Export |
+| To add | Do this |
+|---|---|
+| Shape | A `PRIM_*` number in `sdf/sdf.hh`, the formula in `sdf/glsl/sdf_library.glsl`, a case in `sdf/intern/sdf.cc`. New file `scene/shapes/<name>.cc`, add it to `shapes.hh`, `register_shapes()` and `scene/CMakeLists.txt`. |
+| Editor type | New folder `editors/space_<name>/` with an `Editor` subclass and `register_type()`. Add it to `editors/CMakeLists.txt` and one line in `app/register.cc`. |
+| Operator | An `OperatorType` in the module it belongs to, `register_operator()`. |
+| Menu item | Add the operator id to the menu's list. |
+| Hotkey | `keymap("Window").add_key(...)`, or the editor's keymap. |
+| Preference | A field in `Preferences` + a line in `prefs::describe()`. |
+| Viewport mode | `draw/engines/<name>/`: an `Engine` subclass, add it to `register_engines()`. |
+| Module | New folder in `src/`, `sdfe_add_module(...)` with a `USES` list, `add_subdirectory` in the top `CMakeLists.txt`. |
 
 ## Code style
 
-- C++20. Files are `.cc` / `.hh` with `snake_case` names, as in Blender.
-- Types are `CamelCase`. Functions and variables are `snake_case`.
-- Namespace = module name: `scene::`, `wm::`, `draw::`, `editors::view3d::`.
-- Scene data are plain structs: copyable, no virtual functions. Virtual functions only at extension points
-  (`Editor`, `draw::Engine`).
-- Every module has tests in its `tests/` folder. `base`, `props`, `sdf`, `scene` and `io` are tested without a window.
+- C++20. `.cc` / `.hh`, `snake_case` file names, as in Blender.
+- Types `CamelCase`. Functions and variables `snake_case`.
+- Namespace = module: `scene::`, `wm::`, `editors::view3d::`.
+- Scene data are plain copyable structs. Virtual functions only at extension points (`Editor`, `Engine`).
+- Tests go in `<module>/tests/`, registered with `sdfe_add_tests()`.
 
 ## Blender name map
 
@@ -353,12 +189,12 @@ wm               Viewport, Outliner and Properties redraw
 | `platform` | `intern/ghost` |
 | `gpu` | `gpu` |
 | `props` | `makesrna` (RNA) |
-| `sdf` | none: this is our own topic |
+| `sdf` | none, our own |
 | `scene` | `makesdna` (DNA) + `blenkernel` (BKE) |
 | `prefs` | `UserDef` in DNA + `blenkernel` |
 | `io` | `blenloader` + `io` |
 | `ui` | `editors/interface` |
-| `draw` | `draw` (DRW, draw engines) |
+| `draw` | `draw` (DRW) |
 | `wm` | `windowmanager` (WM) |
 | `editors` | `editors/space_*`, `editors/object`, `editors/screen` |
 | `app` | `creator` |

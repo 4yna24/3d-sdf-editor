@@ -1,7 +1,10 @@
 # User interface
 
-The layout follows Blender 2.8 and newer. The names are Blender's too, so Blender's manual helps.
-How it is coded: [code-structure.md](code-structure.md), "Windows, areas, editors".
+The layout follows Blender 2.8+. The names are Blender's too, so Blender's manual helps.
+
+**Status:** areas, edges, type button, top bar menus work. The editors are empty boxes.
+**Code:** layout in `src/wm/` ([screen.hh](../src/wm/screen.hh)), editors in `src/editors/space_*/`,
+widgets in `src/ui/`. How it is coded: [code-structure.md](code-structure.md).
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -9,14 +12,12 @@ How it is coded: [code-structure.md](code-structure.md), "Windows, areas, editor
 ├──────────────────────────────────────────────┬───────────────────────┤
 │ [▼] View  Add               [Ray march|Mesh] │ [▼]                   │
 │                                              │ ▾ Scene Collection    │
-│                                              │   ▾ Collection        │
-│                3D view                       │       Sphere          │
-│                                              │       Light           │
+│                3D view                       │     Sphere            │
+│                                              │     Light             │
 │                                              ├───────────────────────┤
 │                                              │ [▼]                   │
-│                                              │ [O] Sphere            │
-│                                              │ [S] ▾ Transform       │
-│                                              │ [M]   Location 0 0 1  │
+│                                              │ [O] ▾ Transform       │
+│                                              │ [S]   Location 0 0 1  │
 │                                              │     ▾ Sphere          │
 │                                              │       Radius  1.0     │
 └──────────────────────────────────────────────┴───────────────────────┘
@@ -26,112 +27,84 @@ How it is coded: [code-structure.md](code-structure.md), "Windows, areas, editor
 
 | Word | Meaning |
 |---|---|
-| **Window** | An OS window. There is one at the start; Preferences opens a second one. |
-| **Top bar** | The line at the top: menus (File, Edit), then workspace tabs. A *global area*: it cannot be split. |
-| **Workspace** | A named layout, shown as a tab in the top bar ("Layout", later "Modeling", ...). |
-| **Screen** | The layout of one workspace: everything below the top bar, filled by areas. |
-| **Area** | One rectangle in the screen. Areas never overlap and together always fill the screen. |
-| **Region** | A part of an area: the header and the main part. Later also a toolbar (T) and a sidebar (N). |
-| **Editor** | What an area shows: 3D Viewport, Outliner, Properties, ... Any area can show any editor. |
+| **Window** | An OS window. One at start; Preferences opens a second (step 8). |
+| **Top bar** | Menus (File, Edit) and workspace tabs. A *global area*: cannot be split. |
+| **Workspace** | A named layout, shown as a tab ("Layout"). |
+| **Screen** | The layout of one workspace: everything below the top bar. |
+| **Area** | One rectangle. Areas never overlap and always fill the screen. |
+| **Region** | Part of an area: header and main. Later toolbar (T) and sidebar (N). |
+| **Editor** | What an area shows. Any area can show any editor. |
 
 ## Areas
 
-The screen is a **tree of splits**:
+The screen is a tree of splits (built in [default_layout.cc](../src/app/default_layout.cc)):
 
 ```
-Split (left | right, 70%)
- ├─ Area: 3D Viewport
+Split (left | right, 72%)
+ ├─ 3D Viewport
  └─ Split (top / bottom, 40%)
-     ├─ Area: Outliner
-     └─ Area: Properties
+     ├─ Outliner
+     └─ Properties
 ```
 
-- Each split has a direction and a ratio. Each leaf is an area.
-- **Dragging an edge** changes the ratio. Areas always stay "maximised": no gaps, no overlap.
-- **Split / join** (later): right click on an edge, as in Blender.
-- **Maximise** (later): Ctrl+Space makes one area fill the screen until pressed again.
-- **Floating** (later): an area can be moved into its own OS window. The window holds a one-area screen.
+- Dragging an edge changes the split's ratio. **Works.**
+- Every area: a header with the editor type button `[▼]`, then the editor's own header part, then the main region.
+- Switching an area to another type and back keeps the old editor's state.
+- Later: split / join (right click an edge), maximise (Ctrl+Space), move an area to its own window.
 
-The layout is our own code. ImGui only draws the widgets inside each area. ImGui's docking is not used:
-it works with tabs and floating panels, not Blender-style tiles.
+The layout is our own code. ImGui only draws inside areas. ImGui docking is not used.
 
-### Every area works the same way
+## Editors
 
-1. A **header** at the top. On its left: the **editor type button** (`[▼]`, the icon of the current editor).
-   It lists every registered editor type. Picking one replaces the editor in this area.
-2. The rest of the header belongs to the editor (menus, the viewport mode switch on the right).
-3. The **main region** below, drawn by the editor.
+### 3D Viewport — `editors/space_view3d/`
 
-The area does the header, the type button, resizing and passing input on. The editor only fills in its
-parts, so a new editor type gets all of this for free. Each area keeps its own editor state: two viewports
-can have different cameras and modes. Switching an area to another type and back keeps the old state.
+- Header: `View`, `Add` menus. Mode switch `Ray march | Mesh` on the right (one per viewport). **Works, menus empty.**
+- Shift+A: the Add menu at the mouse.
+- Left click selects, Shift+click adds, empty space clears.
+- Middle mouse orbits, Shift+middle pans, wheel zooms, numpad views, numpad `.` frames.
+- Draws grid, axes, light icons, selection outline.
+- Later: G/R/S and gizmos, as one modal operator = one undo step.
 
-## Editors in the first version
+### Outliner — `editors/space_outliner/`
 
-### 3D Viewport
+- Tree: "Scene Collection", collections, objects.
+- Click selects. Double click renames. Eye icon hides.
+- Right click: Delete, Duplicate, New Collection.
 
-- Shows the scene from this viewport's camera (see [rendering.md](rendering.md)).
-- Header: `View` and `Add` menus on the left. **Mode switch** `Ray march | Mesh` on the right.
-  Each viewport has its own mode.
-- Shift+A opens the same Add menu at the mouse.
-- Left click selects the object under the mouse. Shift+click adds it to the selection.
-  Clicking empty space clears the selection.
-- Camera: middle mouse orbits, Shift+middle mouse pans, the wheel zooms, numpad keys give fixed views,
-  numpad `.` frames the selection.
-- Draws a ground grid, the axes, light and camera icons, and an outline on selected objects.
-- **Later:** G/R/S to grab, rotate and scale with the mouse, and gizmo arrows. Moving with the mouse
-  is the same as changing the Location number. It is one modal operator that becomes one undo step
-  when the mouse is released.
+### Properties — `editors/space_properties/`
 
-### Outliner
-
-- A tree: "Scene Collection", the collections in it, and their objects.
-- Click selects (the same selection as the viewport). Double click renames. The eye icon hides.
-- Right-click menu: Delete, Duplicate, New Collection.
-- Dragging an object onto a collection moves it there (later).
-
-### Properties
-
-- Shows the **active object** (the one selected last).
-- A **tab column** on the left, as in Blender. First tabs:
+- Shows the **active object** (selected last).
+- Tab column on the left. Tabs are registered (id, icon, "shown when", draw).
 
 | Tab | Shows | Shown when |
 |---|---|---|
 | Object | name, location, rotation, scale, visible | an object is active |
-| Shape | the shape's values (radius, size, ...) | the active object is an SDF shape |
-| Light | type, color, strength | the active object is a light |
-| Material | color | the active object is an SDF shape |
-| World (later) | background, ambient light | always |
+| Shape | radius, size, ... | the active object is a shape |
+| Light | type, color, strength | it is a light |
+| Material | color | it is a shape |
 
-- Tabs are registered (id, icon, "shown when" check, draw function). A new tab is a new entry.
-- The contents are drawn **automatically** from the property descriptions (see [scene.md](scene.md)).
-  A float becomes a number field, a vec3 becomes three, a color a color picker, an enum a dropdown.
-- Drag a number with the mouse, or double click and type. Ctrl+Z works.
+- Contents are drawn **from the property descriptions**: float → number field, vec3 → three, color → picker.
+- Drag a number, or double click and type. Ctrl+Z works.
 
-### Top bar
+### Top bar — `editors/space_topbar/`
 
-- Menus on the left. Every item is an operator id. A menu shows the operator's label and hotkey,
-  and greys the item out when it cannot run.
-
-| Menu | Items in the first version |
+| Menu | Items |
 |---|---|
-| **File** | New, Open..., Save, Save As..., Export ▸, Quit (Open/Save/Export disabled until they exist) |
+| **File** | New, Open..., Save, Save As..., Export ▸, Quit |
 | **Edit** | Undo, Redo, Preferences... |
 
-- Workspace tabs right of the menus. At first there is one fixed workspace, "Layout".
-  Switching a tab swaps the screen (area tree) of the window.
+Items that cannot run yet are greyed out. Workspace tabs are drawn but do nothing yet.
 
-## Preferences
+## Preferences — `editors/space_preferences/`, `prefs/`
 
-**Edit → Preferences** opens a separate OS window that shows the Preferences editor, as in Blender.
+**Edit → Preferences** opens a second OS window (step 8).
 
-- A section list on the left, values on the right. It is drawn from property descriptions, like Properties.
-- Saved in the user config folder (`~/.config/sdf-editor/preferences.json` on Linux), not in the scene file.
-- Sections, to be filled later: Interface (UI scale, theme), Viewport (mesh resolution, ray march quality),
-  Input (orbit style, keymap), System (GPU or CPU renderer).
+- Section list on the left, values on the right, drawn from `prefs::describe()`.
+- Saved in `~/.config/sdf-editor/preferences.json`, not in the scene file.
+- Sections: Interface (UI scale, theme), Viewport (mesh resolution, ray march quality),
+  Input (orbit style, keymap), System (GPU or CPU).
 
 ## Input
 
-- Each event goes first to widgets, then to the keymap of the editor under the mouse, then to the window
-  keymap (Ctrl+Z, Ctrl+S). The exact order is in [code-structure.md](code-structure.md), "Event order".
-- Hotkeys are tables of `key → operator id`. Later, Preferences → Input edits these tables.
+Widgets first, then the editor's keymap, then the window keymap.
+Exact order: [code-structure.md](code-structure.md), "Event order".

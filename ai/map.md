@@ -1,0 +1,210 @@
+# Map: where is what
+
+Every file in the project, one line each.
+**Bold** = has real code. *stub* = an empty placeholder with a `TODO(roadmap N)`.
+
+Each module is one folder in `src/`. Inside it:
+`<name>.hh` = public header (others include it), `intern/` = private code, `tests/` = tests.
+
+## "I want to change ..." → open this
+
+| I want to change ... | Open |
+|---|---|
+| What happens at startup | [app/main.cc](../src/app/main.cc) |
+| Which editors, operators, shapes exist | [app/register.cc](../src/app/register.cc) |
+| The starting area layout (72% / 40% splits) | [app/default_layout.cc](../src/app/default_layout.cc) |
+| The main loop, who gets an event, how areas are drawn | [wm/intern/window_manager.cc](../src/wm/intern/window_manager.cc) |
+| How areas are sized, finding the edge under the mouse | [wm/intern/screen.cc](../src/wm/intern/screen.cc) |
+| Dragging an area edge | [editors/screen/screen_ops.cc](../src/editors/screen/screen_ops.cc) |
+| The File / Edit menus (their items) | [editors/space_topbar/space_topbar.cc](../src/editors/space_topbar/space_topbar.cc) |
+| How a menu is drawn (labels, hotkey text, greyed out) | [wm/intern/menu.cc](../src/wm/intern/menu.cc) |
+| A hotkey (Ctrl+Q, Ctrl+Z) | [wm/intern/wm_operators.cc](../src/wm/intern/wm_operators.cc) |
+| A hotkey (Ctrl+N, Ctrl+S) | [editors/file/file_ops.cc](../src/editors/file/file_ops.cc) |
+| What the 3D Viewport header shows | [editors/space_view3d/space_view3d.cc](../src/editors/space_view3d/space_view3d.cc) |
+| Colors and spacing of the UI | [ui/intern/theme.cc](../src/ui/intern/theme.cc) |
+| A button, label or menu widget | [ui/intern/widgets.cc](../src/ui/intern/widgets.cc) |
+| What objects hold (name, transform, shape) | [scene/object.hh](../src/scene/object.hh) |
+| The default scene (sphere + light) | [scene/intern/document.cc](../src/scene/intern/document.cc) |
+| A shape's numbers (radius, size) | [scene/shapes/](../src/scene/shapes/) |
+| Which properties an object has (Transform, ...) | [scene/intern/scene_props.cc](../src/scene/intern/scene_props.cc) |
+| A Properties tab, or when it is shown | [editors/space_properties/space_properties.cc](../src/editors/space_properties/space_properties.cc) |
+| How a number field looks (degrees, "m") | [ui/intern/widgets.cc](../src/ui/intern/widgets.cc), `property()` |
+| A shape's formula | [sdf/glsl/sdf_library.glsl](../src/sdf/glsl/sdf_library.glsl) |
+| SDL keys / mouse → our `Event` | [platform/intern/event.cc](../src/platform/intern/event.cc) |
+| Window creation, OpenGL context | [platform/intern/platform.cc](../src/platform/intern/platform.cc) |
+| Which library a module may use | that module's `CMakeLists.txt` (`USES` list) |
+| A downloaded library or its version | [extern/CMakeLists.txt](../extern/CMakeLists.txt) |
+
+## One frame, with file locations
+
+```
+main()                                   app/main.cc
+ ├─ platform::init()                     platform/intern/platform.cc
+ ├─ app::register_all()                  app/register.cc   (fills every registry)
+ ├─ scene::new_document()                scene/intern/document.cc
+ ├─ wm.open_window()                     wm/intern/window_manager.cc
+ └─ wm.run()                             wm/intern/window_manager.cc
+      loop:
+      1. platform::wait_event / poll_event     platform/intern/platform.cc
+      2. handle_event(e)                       window_manager.cc
+           modal operator → open menu → area edge → widget → editor keymap → editor → "Window" keymap
+           a keymap hit → call_operator()      window_manager.cc → the operator's file
+      3. jobs_.collect_finished()              wm/jobs.hh (stub)
+      4. send_notifiers()  → editor->on_notify()
+      5. draw(win)                             window_manager.cc
+           screen->layout()                    wm/intern/screen.cc
+           draw_area(): header + type button + editor->draw_header() + editor->draw_main()
+           run_queued()   operators clicked in menus run here, after the frame
+```
+
+## Modules, top to bottom
+
+A module may only include modules below it. See [code-structure.md](code-structure.md).
+
+### app — `src/app/`
+
+| File | What is in it |
+|---|---|
+| **main.cc** | `main()`: init, register, open window, `run()`, shut down. |
+| **register.cc** | `register_all()`: one line per module. Order = order in the editor type button. |
+| **default_layout.cc** | `default_layout()`: Viewport \| (Outliner / Properties). |
+| app.hh | Declares the two functions above. |
+
+### editors — `src/editors/`
+
+One folder per editor type (`space_*`) or operator group.
+
+| File | What is in it |
+|---|---|
+| **screen/screen_ops.cc** | `screen.area_move` (modal: drag edge, Esc undoes), `screen.space_type_set`. |
+| **space_topbar/space_topbar.cc** | Top bar editor. Registers the File and Edit menus. Draws workspace tabs (not clickable yet). |
+| **space_view3d/space_view3d.cc** | 3D Viewport editor: View/Add menus (empty), Ray march \| Mesh switch, placeholder text. |
+| **file/file_ops.cc** | `file.new` works. `file.open/save/save_as` are greyed out. Export submenu. Ctrl+N/O/S. |
+| **space_outliner/space_outliner.cc** | Collection tree. Click selects (runs `object.select`), Shift+click adds. |
+| **space_properties/space_properties.cc** | Tab registry (`register_tab`), tab column, Object tab (Transform), Shape tab (radius, size). Other tabs are placeholders. |
+| space_preferences/space_preferences.cc | *stub* (step 8). Also `preferences.show` (greyed out). |
+| **object/object_ops.cc** | `object.select`. Still to do: `object.add`, `object.delete`, ... |
+| `*.hh` next to each | Only `register_type()` or `register_operators()`. |
+
+### wm — `src/wm/` (window manager, the heart of the UI)
+
+| Header | Code | What is in it |
+|---|---|---|
+| **window_manager.hh** | **intern/window_manager.cc** | `WindowManager`: `run()`, `handle_event()`, `run_operator()`, `call_operator()`, `send_notifiers()`, `draw()`, `draw_area()`. |
+| **screen.hh** | **intern/screen.cc** | `Area`, `ScreenNode` (split tree), `Screen::layout/area_at/split_at`, `Workspace`, `make_split/make_area`. |
+| **editor.hh** | **intern/editor.cc** | `Editor` (base class of every editor), `EditorType`, its registry. |
+| **operator.hh** | **intern/operator.cc** | `OperatorType` (`poll/exec/invoke/modal`), `Result`, its registry. |
+| **keymap.hh** | **intern/keymap.cc** | `Keymap`, `KeymapItem` (key → operator id), `shortcut_text()`. |
+| **menu.hh** | **intern/menu.cc** | `MenuType` (list of operator ids), `draw_menu()`. |
+| **context.hh** | **intern/context.cc** | `Context`: what every editor and operator gets. |
+| **notifier.hh** | — | `Notifier {Category, Action, id}`. |
+| **wm_operators.hh** | **intern/wm_operators.cc** | `wm.quit`, `edit.undo`, `edit.redo`, `props.set` (every value change), the "Window" keymap. |
+| undo.hh | intern/undo.cc | *stub* (step 3): nothing can be undone yet. |
+| jobs.hh | — | *stub* (step 7): background jobs. |
+| tests/test_screen.cc | | Layout fills the screen; edges can be found and moved. |
+
+### draw — `src/draw/` (3D view drawing, all *stub* until step 5)
+
+| File | What is in it |
+|---|---|
+| **engine.hh**, **intern/engine.cc** | `Engine` interface, `EngineType` registry, `register_engines()`. The registry works: the viewport switch reads it. |
+| engines/raymarch/ | *stub*: engine + `shaders/raymarch.frag.glsl`. |
+| engines/mesh/ | *stub* (step 7). |
+| gpu_scene.hh, intern/gpu_scene.cc | *stub*: the scene on the GPU. |
+| overlay/ | *stub*: grid, light icons, selection outline. |
+| view.hh | `View`: view + projection matrix, size. |
+
+### io — `src/io/`
+
+| File | What is in it |
+|---|---|
+| io.hh, intern/scene_file.cc | *stub* (step 9): `save_scene()`, `load_scene()`. |
+
+### ui — `src/ui/` (the only module that includes ImGui)
+
+| Header | Code | What is in it |
+|---|---|---|
+| **ui.hh** | **intern/ui.cc** | `init`, `begin_frame/end_frame`, `header_height()`, `wants_mouse()`, `popup_open()`, cursor. |
+| **widgets.hh** | **intern/widgets.cc** | `begin_header/begin_region`, labels, `button`, `toggle`, `begin_menu/menu_item`, `begin_tree/tree_item`, `panel`, `begin_column`, `property()` (widget from a description). |
+| **theme.hh** | **intern/theme.cc** | Colors and sizes. |
+
+### scene — `src/scene/` (the data, no UI, no OpenGL)
+
+| Header | Code | What is in it |
+|---|---|---|
+| **object.hh** | (intern/scene.cc) | `Object`, `Transform` (location, rotation, scale: 3 numbers each), `matrix()`, `SdfShape`, `Light`, `Camera`. |
+| **scene_props.hh** | **intern/scene_props.cc** | Property descriptions of scene data (`transform_desc`), paths (`objects/2/transform`, `objects/2/shape`), `resolve()`, `set_property()`. |
+| **scene.hh** | **intern/scene.cc** | `Scene`, `Collection`, `Selection`, `add_object/remove_object/find_object`, `select/deselect_all/is_selected`. |
+| **document.hh** | **intern/document.cc** | `Document` (scene + file path), `new_document()`. |
+| **shape_type.hh** | **intern/shape_type.cc** | `ShapeType` registry, `register_shapes()`, `link_params()` (gives shape numbers get/set), `new_shape()`. |
+| **sdf_program.hh** | **intern/sdf_program.cc** | `sdf_program(scene)`: visible shapes → flat `sdf::Program`. |
+| **shapes/sphere.cc, box.cc** | | One shape type each. `shapes/shapes.hh` lists them. |
+| tests/test_scene.cc | | Default document, select, remove, set by path, transform matrix, uneven scale. |
+
+### prefs — `src/prefs/`
+
+| File | What is in it |
+|---|---|
+| prefs.hh, intern/prefs.cc | `Preferences` (only `ui_scale` now), `describe()`. `load/save` are *stub* (step 8). |
+
+### sdf — `src/sdf/` (SDF math only)
+
+| File | What is in it |
+|---|---|
+| **sdf.hh**, **intern/sdf.cc** | `Primitive`, `Program`, `distance()`. sdf.cc compiles the GLSL file as C++. |
+| **glsl/sdf_library.glsl** | `sd_sphere`, `sd_box`. Shared by CPU and GPU. |
+| raycast.hh | *stub* (step 6): picking. |
+| mesher.hh | *stub* (step 7). |
+| tests/test_sdf.cc | Sphere, box, empty program. |
+
+### props — `src/props/` (property system, like Blender's RNA)
+
+| File | What is in it |
+|---|---|
+| **props.hh**, **intern/props.cc** | `PropertyDesc` (name, type, range, `get`/`set`), `StructDesc` + `add_member()`, `Ref` (data + description), `Values`, `clamp()`. |
+| tests/test_props.cc | |
+
+### gpu — `src/gpu/` (the only module that calls OpenGL)
+
+| File | What is in it |
+|---|---|
+| **gpu.hh**, **intern/gpu.cc** | `init()` (loads OpenGL with glad), `clear()`, `set_viewport()`. |
+| buffer.hh, shader.hh, texture.hh, framebuffer.hh | *stub* (step 5). |
+
+### platform — `src/platform/` (the only module that uses SDL)
+
+| File | What is in it |
+|---|---|
+| **platform.hh**, **intern/platform.cc** | SDL init, windows, `wait_event/poll_event`, `gl_loader()`, ImGui's SDL backend. |
+| **event.hh**, **intern/event.cc** | Our `Event`, `Key`, `MouseButton`. SDL event → `Event`. `key_name()`. |
+| intern/sdl_event.hh | Private: `event_from_sdl()`. |
+
+### base — `src/base/` (small helpers, used by all)
+
+| File | What is in it |
+|---|---|
+| **math.hh** | `vec2/3/4`, `mat4`, `quat` from GLM. |
+| **rect.hh** | `Rect`: `contains`, `inset`, `cut_top`. |
+| **id.hh** | `Id`, `NO_ID`. |
+| **json.hh** | `base::json` (nlohmann). |
+| **log.hh**, **intern/log.cc** | `log_info/log_warning/log_error`. |
+| thread_pool.hh | *stub* (step 7). |
+| tests/test_rect.cc | |
+
+## Outside `src/`
+
+| File | What is in it |
+|---|---|
+| [CMakeLists.txt](../CMakeLists.txt) | Top build: adds every module, bottom to top. |
+| [cmake/sdfe_module.cmake](../cmake/sdfe_module.cmake) | `sdfe_add_module()` and `sdfe_add_tests()`, used by every module. |
+| [cmake/doctest_main.cc](../cmake/doctest_main.cc) | `main()` for the test programs. |
+| [extern/CMakeLists.txt](../extern/CMakeLists.txt) | Outside libraries. Uses the system copy if installed, else downloads it. |
+| [tools/check_layers.py](../tools/check_layers.py) | Fails if a module includes something not in its `USES` list. Runs with `ctest`. |
+
+## Find things fast
+
+```sh
+grep -rn "TODO(roadmap 3" src        # everything for one roadmap step
+grep -rn '"file.new"' src            # where an operator is defined and used
+grep -rn "register_type" src/app     # every editor that is registered
+```
