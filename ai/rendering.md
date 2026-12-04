@@ -42,16 +42,32 @@ Step 5: move the type `switch` from `sdf/intern/sdf.cc` into the GLSL file (`sd_
 
 ## The SDF program
 
-`scene::sdf_program(scene)` makes one `sdf::Primitive` per visible shape:
-type, combine, blend, params[8], inverse transform, color, object id.
+`scene::sdf_program(scene)` turns the objects and their modifiers into a **program for a small
+stack calculator** ([sdf/sdf.hh](../src/sdf/sdf.hh)):
 
-It is a plain struct, so it can be uploaded to the GPU as is.
-Later: rebuild only objects whose version changed.
+- `prims`: the shapes (type, params[8], inverse transform, color, object id).
+- `code`: the steps. `PRIM i` pushes a distance; `UNION / SUBTRACT / INTERSECT blend` pop two,
+  push one; `ROUND r`, `SHELL t` change the top; `OUTPUT id` pops one finished object.
+
+```
+Sphere with Boolean Difference (Box, blend 0.2), then Round 0.1:
+  PRIM 0 (sphere)   PRIM 1 (box)   SUBTRACT 0.2   ROUND 0.1   OUTPUT sphere
+```
+
+- The nearest OUTPUT wins; its colour and object id are the hit (picking later reads the id).
+- Smooth joints mix the two colours. A cut face takes the cutter's colour.
+- The stack holds `sdf::MAX_STACK` (8) entries: each nested Boolean needs one more. Deeper
+  objects are not drawn, with a warning.
+- The CPU (`sdf::evaluate`) and the shader (`map()`) run the same steps. **Keep the two alike.**
+- On the GPU: shapes in one uniform buffer (max 96), steps in another (max 512, `ivec4`, the float
+  as bits). Only whole objects are uploaded when they do not all fit.
+- Later: deform modifiers (Mirror, Array, Twist, Bend) change the *point* before the shapes are
+  measured; they need a second stack of points. Rebuild only objects whose version changed.
 
 ## Ray march mode
 
 1. Upload the program to a GPU buffer. One object changed → upload only its entry.
-2. The shader's `map(p)` loops over the entries: move `p` into object space, run the formula, combine.
+2. The shader's `map(p)` runs the program steps: for each shape move `p` into object space, run the formula; combine on the stack.
 3. Changing a number only updates the buffer. No shader recompile.
 4. Bounding spheres skip far objects. Later a BVH.
 5. The shader writes **depth**, so the grid and icons hide correctly behind shapes.

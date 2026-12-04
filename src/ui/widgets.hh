@@ -2,7 +2,9 @@
 
 /* Widgets for editors. Every function draws into the region begun last. */
 
+#include <initializer_list>
 #include <string>
+#include <vector>
 
 #include "base/rect.hh"
 #include "gpu/texture.hh"
@@ -20,6 +22,9 @@ void label(const std::string &text);
 void label_dim(const std::string &text);
 void centered_label(const std::string &text); /* In the middle of the region. Placeholders. */
 void same_line();
+/** Keep widgets of repeated blocks apart (two modifier panels both have a "##name" field). */
+void push_id(int id);
+void pop_id();
 
 /** Move to the right edge so that `width` still fits. Use button_width() to measure. */
 void align_right(float width);
@@ -49,9 +54,47 @@ float pixel_scale();
 bool panel(const std::string &label);
 
 /** The right widget for a property, chosen from its description: a float is a number field,
- * a vec3 three of them (X, Y, Z), Unit::Angle is shown in degrees. True when the user changed
- * `value` this frame. The caller then runs "props.set"; this function changes no data. */
+ * a vec3 three of them (X, Y, Z), Unit::Angle is shown in degrees, a bool a checkbox, an enum a
+ * row of buttons (a dropdown when it has many items), a string a text field. True when the user
+ * changed `value` this frame. The caller then runs "props.set"; this function changes no data.
+ * Type::Pointer needs a list to choose from: use pointer_property(). */
 bool property(const props::PropertyDesc &desc, props::Value &value);
+
+/** One thing a pointer property can point at. */
+struct Choice {
+  int id = 0;
+  std::string label;
+};
+/** A Type::Pointer property: a dropdown of `choices` plus "None" (id 0), as Blender's object
+ * field. True when the user picked another one. */
+bool pointer_property(const props::PropertyDesc &desc, int &id, const std::vector<Choice> &choices);
+
+/* Panels with widgets on their header line (Blender's modifier panels):
+ *   open = panel_header("##mod1", open); same_line(); checkbox(...); same_line(); text_field(...)
+ * `open` comes from the data; the result is the state after this frame's click. */
+bool panel_header(const char *id, bool open);
+/** The width left on this line. */
+float available_width();
+bool checkbox(const char *id, bool &value);
+/** A one-line text field. True when the user finished editing (Enter or clicking away) and the
+ * text changed. Esc puts the old text back. `width` 0 = the rest of the line. */
+bool text_field(const char *id, std::string &text, float width = 0.0f);
+/** A button that fits on a header line. */
+bool small_button(const std::string &label);
+float small_button_width(const std::string &label);
+
+/** A button that opens a popup below it. True while it is open: draw its contents, then call
+ * end_dropdown(). `width` 0 = fit the label, -1 = the whole line. */
+bool begin_dropdown(const std::string &label, float width = 0.0f);
+void end_dropdown();
+
+/* Columns inside a popup or menu, Blender's Add Modifier panel: one column per category.
+ * if (begin_menu_columns()) { for each column: next_menu_column(), menu_heading(), items;
+ * end_menu_columns(); } */
+bool begin_menu_columns(const char *id, int count);
+void next_menu_column();
+void end_menu_columns();
+void menu_heading(const std::string &label);
 
 /* Menus. begin_menu() is true while the menu is open; call end_menu() only then. */
 bool begin_menu(const std::string &label, bool enabled = true);
@@ -63,10 +106,48 @@ void menu_separator();
 void end_menu();
 
 /* Trees (Outliner). begin_tree() is true while the branch is open; call end_tree() only then.
- * `id` keeps rows apart when two have the same label. */
-bool begin_tree(const std::string &label, int id);
+ * `id` keeps rows apart when two have the same label. The arrow opens and closes a branch;
+ * clicking the label does not, so the row can be selected. */
+bool begin_tree(const std::string &label, int id, bool selected = false);
 void end_tree();
 /** One row without children. Drawn highlighted when `selected`. True when clicked. */
 bool tree_item(const std::string &label, int id, bool selected);
+
+/* Asking about the widget drawn last. */
+
+/** Clicked: the left button went up over it and the mouse was not dragged. On release, not on
+ * press, so pressing on a row and dragging it does not change the selection first. */
+bool item_clicked();
+bool item_double_clicked();
+
+/** The rest of the region below the last widget, as one invisible widget, so the empty space can
+ * take clicks, right clicks and drops. True when clicked. */
+bool empty_space(const char *id);
+
+/* Right click (context) menu of the widget drawn last. True while open: draw items with
+ * menu_item() / begin_menu(), then call end_context_menu(). */
+bool begin_context_menu();
+void end_context_menu();
+
+/** Text field for renaming in place. `start` = the first frame: it takes the keyboard focus and
+ * selects all text. Enter or clicking elsewhere confirms, Esc cancels. */
+enum class EditResult { Editing, Confirm, Cancel };
+EditResult rename_field(std::string &text, bool start);
+
+/* Drag and drop. `type` names what is dragged ("OUTLINER_OBJECT"); an int travels with it. */
+
+/** Call after a widget: dragging it carries `id`. `label` is shown next to the mouse. */
+void drag_source(const char *type, int id, const std::string &label);
+
+struct Drop {
+  std::string type; /* Empty = nothing was dropped. */
+  int id = 0;
+  explicit operator bool() const
+  {
+    return !type.empty();
+  }
+};
+/** Call after a widget: something of one of `types` was dropped on it this frame. */
+Drop drop_target(std::initializer_list<const char *> types);
 
 }  // namespace ui

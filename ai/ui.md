@@ -58,7 +58,10 @@ The layout is our own code. ImGui only draws inside areas. ImGui docking is not 
 
 ### 3D Viewport — `editors/space_view3d/`
 
-- Header: `View`, `Add` menus. Mode switch `Ray march | Mesh` on the right (one per viewport). **Works, menus empty.**
+- Header: `View`, `Add` menus. Mode switch `Ray march | Mesh` on the right (one per viewport). **Works.**
+- Add: `SDF ▸` every registered shape (grouped by separators), `Light ▸` Point, Sun. Hovering a
+  submenu opens it. New objects go into the active collection, at the origin, and become selected. **Works.**
+- X / Delete deletes the selection, Shift+D duplicates it. **Works.**
 - Shift+A: the Add menu at the mouse.
 - Left click selects, Shift+click adds, empty space clears.
 - Middle mouse orbits, Shift+middle pans, wheel zooms, numpad views, numpad `.` frames.
@@ -67,9 +70,25 @@ The layout is our own code. ImGui only draws inside areas. ImGui docking is not 
 
 ### Outliner — `editors/space_outliner/`
 
-- Tree: "Scene Collection", collections, objects.
-- Click selects. Double click renames. Eye icon hides.
-- Right click: Delete, Duplicate, New Collection.
+- Tree: "Scene Collection", collections, objects. Sorted by name, collections first ("Box 2"
+  before "Box 10"). There is no manual order, so drops never go "between" rows. **Works.**
+- Click selects, Shift+click adds. Click a collection: it becomes the **active collection**
+  (highlighted), new objects go there. The arrow opens and closes. **Works.**
+- Double click renames in place. Enter or click away keeps, Esc cancels. Names are unique:
+  a taken name gets ".001". **Works.**
+- Right click opens a registered menu; every item gets the clicked row as arg `id`. **Works.**
+
+| Right click on | Menu id | Items |
+|---|---|---|
+| Object | `OUTLINER_MT_object` | Copy, Paste (greyed out until written), Duplicate, Delete, Select, Deselect, Rename |
+| Collection | `OUTLINER_MT_collection` | New Collection (inside it), Rename, Delete (contents move up) |
+| Scene Collection, empty space | `OUTLINER_MT_context` | New Collection |
+
+  Delete / Duplicate on a selected object act on the whole selection, on an unselected one only on it.
+- Drag and drop: an object or collection onto a collection moves it in; onto an object, into that
+  object's collection; onto empty space, into the Scene Collection. A selected object drags the
+  whole selection. A collection cannot go into itself. **Works.**
+- Eye icon hides. (Later.)
 
 ### Properties — `editors/space_properties/`
 
@@ -81,9 +100,24 @@ The layout is our own code. ImGui only draws inside areas. ImGui docking is not 
 | Object | name, location, rotation, scale, visible | an object is active |
 | Shape | radius, size, ... | the active object is a shape |
 | Light | type, color, strength | it is a light |
+| Modifiers | the modifier stack | it is a shape |
 | Material | color | it is a shape |
 
-- Contents are drawn **from the property descriptions**: float → number field, vec3 → three, color → picker.
+- Contents are drawn **from the property descriptions**: float → number field, vec3 → three,
+  bool → checkbox, enum → row of buttons, string → text field, pointer → dropdown of objects, color → picker (later).
+
+**Modifiers tab** (as Blender's): an **Add Modifier** button opens a small panel, one column per
+category (Generate, ...), built from the modifier registry. Below, one panel per modifier:
+
+```
+▾ [x] [Boolean            ] v  X     open/close · show in viewport · name · menu · delete
+      Operation  [Intersect|Union|Difference]
+      Operand    [Object|Collection]
+      Object     [Cube              ▾]   (only shapes that would not make a loop)
+      Blend      0.200 m
+```
+
+The `v` menu (`OBJECT_MT_modifier_extra`): Duplicate, Move to First, Move to Last, Move Up, Move Down.
 - Drag a number, or double click and type. Ctrl+Z works.
 
 ### Top bar — `editors/space_topbar/`

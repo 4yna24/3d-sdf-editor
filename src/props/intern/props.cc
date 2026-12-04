@@ -1,5 +1,7 @@
 #include "props/props.hh"
 
+#include <algorithm>
+
 namespace props {
 
 PropertyDesc &StructDesc::add_raw(std::string id, std::string label, Type type, Value def)
@@ -56,7 +58,12 @@ Value clamp(const PropertyDesc &desc, Value value)
     *v = glm::clamp(*v, base::vec3(desc.min), base::vec3(desc.max));
   }
   else if (int *i = std::get_if<int>(&value)) {
-    *i = int(glm::clamp(float(*i), desc.min, desc.max));
+    if (desc.type == Type::Enum) {
+      *i = glm::clamp(*i, 0, std::max(int(desc.items.size()) - 1, 0));
+    }
+    else if (desc.type != Type::Pointer) { /* An id is not a number to keep in a range. */
+      *i = int(glm::clamp(float(*i), desc.min, desc.max));
+    }
   }
   return value;
 }

@@ -17,16 +17,23 @@ sudo dnf install glm-devel json-devel doctest-devel
 
 The other libraries (ImGui, glad) are always downloaded by CMake.
 
+Needs Ninja too (`sudo dnf install ninja-build`). The settings are in `CMakePresets.json`, used by
+the terminal and by VS Code's CMake extension alike:
+
 ```sh
-cmake -S . -B build
-cmake --build build -j
+cmake --preset dev            # configure once (Ninja, Debug, into build/)
+cmake --build --preset dev    # build
 ./build/src/app/sdf_editor
-ctest --test-dir build        # module tests + layer check
+ctest --preset dev            # module tests + layer check
 ```
+
+**Error "generator : Ninja does not match the generator used previously: Unix Makefiles"?**
+`build/` was configured by two tools with different settings (e.g. plain `cmake -S . -B build`
+and VS Code). Delete it (`rm -rf build`) and only use the preset commands above.
 
 **Error "SDL could not find X11 or Wayland development libraries"?**
 SDL3 is not installed, so CMake downloaded it and tried to build it. Install `SDL3-devel`,
-then delete the build folder (`rm -rf build`) and run `cmake` again.
+then delete the build folder (`rm -rf build`) and run `cmake --preset dev` again.
 
 ## Design
 

@@ -27,24 +27,42 @@ const MenuType *find_menu(const std::string &id)
   return it == registry().end() ? nullptr : &it->second;
 }
 
-static void draw_item(Context &ctx, const std::string &item)
+static void draw_item(Context &ctx, const MenuItem &item, const props::Values &extra)
 {
-  if (item == "-") {
+  if (item.op == "-") {
     ui::menu_separator();
     return;
   }
-  if (item.starts_with("menu:")) {
-    draw_menu(ctx, item.substr(5));
+  if (item.op.starts_with("menu:")) {
+    draw_menu(ctx, item.op.substr(5));
     return;
   }
-  const OperatorType *ot = find_operator(item);
+  const OperatorType *ot = find_operator(item.op);
   if (!ot) {
-    ui::menu_item(item, {}, false); /* Not written yet: show its id, greyed out. */
+    /* Not written yet: greyed out. */
+    ui::menu_item(item.label.empty() ? item.op : item.label, {}, false);
     return;
   }
   const bool enabled = !ot->poll || ot->poll(ctx);
-  if (ui::menu_item(ot->label, shortcut_text(ot->id), enabled)) {
-    ctx.wm.run_operator(ot->id);
+  const std::string &label = item.label.empty() ? ot->label : item.label;
+  if (ui::menu_item(label, shortcut_text(ot->id), enabled)) {
+    props::Values args = item.args;
+    args.merge(extra);
+    ctx.wm.run_operator(ot->id, std::move(args));
+  }
+  if (!ot->description.empty()) {
+    ui::tooltip(ot->description);
+  }
+}
+
+void draw_menu_items(Context &ctx, const std::string &id, const props::Values &args)
+{
+  const MenuType *menu = find_menu(id);
+  if (!menu) {
+    return;
+  }
+  for (const MenuItem &item : menu->items) {
+    draw_item(ctx, item, args);
   }
 }
 
@@ -55,9 +73,7 @@ void draw_menu(Context &ctx, const std::string &id)
     return;
   }
   if (ui::begin_menu(menu->label, !menu->items.empty())) {
-    for (const std::string &item : menu->items) {
-      draw_item(ctx, item);
-    }
+    draw_menu_items(ctx, id);
     ui::end_menu();
   }
 }

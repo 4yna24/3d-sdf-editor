@@ -6,6 +6,7 @@
 #include "draw/gpu_scene.hh"
 #include "gpu/gpu.hh"
 #include "gpu/shader.hh"
+#include "sdf/sdf.hh"
 
 /* sdf_library.glsl + shaders/raymarch.frag.glsl, put into the program by CMake. */
 extern const char raymarch_fragment_source[];
@@ -24,6 +25,7 @@ void main()
 )";
 
 static constexpr int PRIMITIVES_BINDING = 0;
+static constexpr int CODE_BINDING = 1;
 
 class RaymarchEngine : public Engine {
  public:
@@ -41,10 +43,10 @@ class RaymarchEngine : public Engine {
     shader_.bind();
     shader_.set_mat4("inv_view_proj", glm::inverse(view.projection * view.view));
     shader_.set_vec3("camera_pos", view.camera_position);
-    shader_.set_int("prim_count", gpu_scene_.primitive_count());
+    shader_.set_int("code_count", gpu_scene_.code_count());
     shader_.set_int("has_light", gpu_scene_.has_light() ? 1 : 0);
     shader_.set_vec3("light_pos", gpu_scene_.light_position());
-    gpu_scene_.bind(PRIMITIVES_BINDING);
+    gpu_scene_.bind(PRIMITIVES_BINDING, CODE_BINDING);
     gpu::draw_fullscreen_triangle();
     gpu::Framebuffer::unbind();
   }
@@ -61,9 +63,12 @@ class RaymarchEngine : public Engine {
       const std::string header = std::string(gpu::glsl_version()) + "\n";
       const std::string fragment = header + "#define MAX_PRIMITIVES " +
                                    std::to_string(MAX_PRIMITIVES) + "\n" +
+                                   "#define MAX_CODE " + std::to_string(MAX_CODE) + "\n" +
+                                   "#define MAX_STACK " + std::to_string(sdf::MAX_STACK) + "\n" +
                                    raymarch_fragment_source;
       if (shader_.compile(header + VERTEX_SOURCE, fragment)) {
         shader_.bind_uniform_block("Primitives", PRIMITIVES_BINDING);
+        shader_.bind_uniform_block("Code", CODE_BINDING);
       }
     }
     return shader_.valid();

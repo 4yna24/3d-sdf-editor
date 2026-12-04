@@ -2,6 +2,8 @@
 
 #include <charconv>
 
+#include "scene/intern/scene_intern.hh"
+#include "scene/modifier_type.hh"
 #include "scene/shape_type.hh"
 
 namespace scene {
@@ -35,6 +37,26 @@ static std::string_view take_part(std::string_view &path)
   const std::string_view part = path.substr(0, slash);
   path = slash == std::string_view::npos ? std::string_view{} : path.substr(slash + 1);
   return part;
+}
+
+static bool parse_index(std::string_view text, size_t &out)
+{
+  const auto [end, err] = std::from_chars(text.data(), text.data() + text.size(), out);
+  return err == std::errc{} && end == text.data() + text.size() && !text.empty();
+}
+
+/* "modifiers/<i>" → the modifier, and `rest` = what comes after the index. */
+static Modifier *resolve_modifier(Object &ob, std::string_view path, std::string_view &rest)
+{
+  rest = path;
+  if (take_part(rest) != "modifiers") {
+    return nullptr;
+  }
+  size_t i = 0;
+  if (!parse_index(take_part(rest), i) || i >= ob.modifiers.size()) {
+    return nullptr;
+  }
+  return &ob.modifiers[i];
 }
 
 /* "objects/<id>/..." → the object, and `rest` = what comes after the id. */
@@ -74,8 +96,24 @@ props::Ref resolve(Scene &scene, std::string_view path)
     }
     return {&type->params, shape->params.data()};
   }
+  std::string_view after;
+  if (Modifier *m = resolve_modifier(*ob, rest, after)) {
+    if (after.empty()) {
+      return {&modifier_desc(), m}; /* name, show_viewport, show_expanded */
+    }
+    const ModifierType *type = modifier_types().find(m->type);
+    if (after == "settings" && type) {
+      return {&type->settings, modifier_settings(*m)};
+    }
+    return {};
+  }
   /* TODO(roadmap 4): "light", "camera", "material". */
   return {};
+}
+
+std::string modifier_path(ObjectId id, size_t index)
+{
+  return object_path(id) + "/modifiers/" + std::to_string(index);
 }
 
 ObjectId set_property(Scene &scene, std::string_view path, const props::Value &value)
@@ -92,11 +130,29 @@ ObjectId set_property(Scene &scene, std::string_view path, const props::Value &v
   if (!desc || !desc->set) {
     return base::NO_ID;
   }
-  desc->set(ref.data, props::clamp(*desc, value));
-
   /* resolve() already checked the path, so this finds the object. */
   std::string_view rest;
   Object *ob = resolve_object(scene, path, rest);
+
+  if (ref.desc == &modifier_desc() && desc->id == "name") {
+    /* Names are unique among the object's modifiers, as Blender's name setter makes them. */
+    const std::string *text = std::get_if<std::string>(&value);
+    Modifier *m = static_cast<Modifier *>(ref.data);
+    const std::string clean = text ? trimmed(*text) : std::string();
+    if (clean.empty() || clean == m->name) {
+      return base::NO_ID;
+    }
+    m->name = unique_modifier_name(*ob, clean, m);
+  }
+  else {
+    const Object before = *ob;
+    desc->set(ref.data, props::clamp(*desc, value));
+    /* A Boolean must not use itself, directly or through others: that loop has no shape. */
+    if (desc->type == props::Type::Pointer && uses_object(scene, ob->id, ob->id)) {
+      *ob = before;
+      return base::NO_ID;
+    }
+  }
   ob->version++;
   scene.version++;
   return ob->id;

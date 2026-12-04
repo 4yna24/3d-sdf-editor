@@ -2,10 +2,13 @@
 
 #include <algorithm>
 #include <memory>
+#include <utility>
+#include <vector>
 
 #include "draw/engine.hh"
 #include "editors/space_view3d/view3d_intern.hh"
 #include "gpu/framebuffer.hh"
+#include "scene/shape_type.hh"
 #include "ui/widgets.hh"
 #include "wm/editor.hh"
 #include "wm/menu.hh"
@@ -109,6 +112,35 @@ class View3DEditor : public wm::Editor {
   bool needs_render_ = true;
 };
 
+/* Add ▸ SDF ▸ (every registered shape), Add ▸ Light ▸ (Point, Sun).
+ * Built from the shape registry, so a new shape file shows up here by itself. */
+static void register_add_menus()
+{
+  std::vector<wm::MenuItem> shapes;
+  int last_group = -1;
+  for (const scene::ShapeType &type : scene::shape_types().all()) {
+    if (last_group != -1 && type.menu_group != last_group) {
+      shapes.emplace_back("-");
+    }
+    last_group = type.menu_group;
+    props::Values args;
+    args.set("shape", type.id);
+    shapes.emplace_back("object.shape_add", std::move(args), type.label);
+  }
+  wm::register_menu({"VIEW3D_MT_shape_add", "SDF", std::move(shapes)});
+
+  std::vector<wm::MenuItem> lights;
+  for (const auto &[type, label] : {std::pair{"POINT", "Point"}, std::pair{"SUN", "Sun"}}) {
+    props::Values args;
+    args.set("type", std::string(type));
+    lights.emplace_back("object.light_add", std::move(args), label);
+  }
+  wm::register_menu({"VIEW3D_MT_light_add", "Light", std::move(lights)});
+
+  wm::register_menu(
+      {"VIEW3D_MT_add", "Add", {"menu:VIEW3D_MT_shape_add", "menu:VIEW3D_MT_light_add"}});
+}
+
 ViewportCamera *viewport_camera(wm::Area *area)
 {
   if (!area || area->editor_type != "VIEW_3D") {
@@ -132,8 +164,7 @@ void register_type()
 
   /* Items are operator ids, so a hotkey added to the "View3D" keymap later shows up here too. */
   wm::register_menu({"VIEW3D_MT_view", "View", {"view3d.fly"}});
-  /* TODO(roadmap 4): object.add per shape. */
-  wm::register_menu({"VIEW3D_MT_add", "Add", {}});
+  register_add_menus();
 }
 
 }  // namespace editors::view3d

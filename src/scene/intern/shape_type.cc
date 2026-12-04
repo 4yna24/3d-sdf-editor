@@ -58,8 +58,25 @@ void register_shapes()
   if (!types.all().empty()) {
     return; /* Already done. */
   }
+  /* The order here is the order in the Add menu. */
   register_sphere(types);
   register_box(types);
+  register_round_box(types);
+  register_box_frame(types);
+  register_ellipsoid(types);
+  register_cylinder(types);
+  register_cone(types);
+  register_round_cone(types);
+  register_capsule(types);
+  register_torus(types);
+  register_capped_torus(types);
+  register_link(types);
+  register_hex_prism(types);
+  register_tri_prism(types);
+  register_octahedron(types);
+  register_pyramid(types);
+  register_cut_sphere(types);
+  register_hollow_sphere(types);
 
   types.link_params();
 }

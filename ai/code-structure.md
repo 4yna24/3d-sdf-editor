@@ -107,6 +107,10 @@ Every change, and every menu item or hotkey, is an operator (`"file.new"`, `"scr
 ### Menu and keymap — [wm/menu.hh](../src/wm/menu.hh), [wm/keymap.hh](../src/wm/keymap.hh)
 
 - A menu is a list of operator ids. `"-"` is a separator, `"menu:<id>"` a submenu.
+- An item may also carry args and a label (`MenuItem`): Add ▸ SDF is many items of one operator
+  (`object.shape_add` with `shape = "torus"`). An operator that does not exist yet is greyed out.
+- Right click menus are menus too: `draw_menu_items(ctx, id, args)` gives every item extra args
+  (the clicked row).
 - A keymap is a list of "key → operator id". One per editor type, plus `"Window"`.
 - A menu item shows the operator's label and the hotkey found in the keymaps.
 
@@ -164,10 +168,11 @@ wm          run() loop ends
 
 | To add | Do this |
 |---|---|
+| Modifier | A struct in `scene/modifier.hh` (add it to `Modifier::Data`), a file in `scene/modifiers/` with its settings, added to `register_modifiers()` and `scene/CMakeLists.txt`. What it does: a case in `scene/intern/sdf_program.cc` (new step? an `OP_*` in `sdf.hh`, the GLSL file, `sdf::evaluate` and the shader's `map()`). The Add Modifier panel finds it by itself. |
 | Shape | A `PRIM_*` number in `sdf/sdf.hh`, the formula in `sdf/glsl/sdf_library.glsl`, a case in `sdf/intern/sdf.cc`. New file `scene/shapes/<name>.cc`, add it to `shapes.hh`, `register_shapes()` and `scene/CMakeLists.txt`. |
 | Editor type | New folder `editors/space_<name>/` with an `Editor` subclass and `register_type()`. Add it to `editors/CMakeLists.txt` and one line in `app/register.cc`. |
 | Operator | An `OperatorType` in the module it belongs to, `register_operator()`. |
-| Menu item | Add the operator id to the menu's list. |
+| Menu item | Add the operator id to the menu's list (with args and a label if needed). |
 | Hotkey | `keymap("Window").add_key(...)`, or the editor's keymap. |
 | Preference | A field in `Preferences` + a line in `prefs::describe()`. |
 | Viewport mode | `draw/engines/<name>/`: an `Engine` subclass, add it to `register_engines()`. |

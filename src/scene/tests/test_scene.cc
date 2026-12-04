@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include "scene/document.hh"
+#include "scene/modifier_type.hh"
 #include "scene/scene_props.hh"
 #include "scene/sdf_program.hh"
 #include "scene/shape_type.hh"
@@ -144,4 +145,241 @@ TEST_CASE("Shape values by path")
       CHECK_FALSE(scene::resolve(s, scene::object_path(id) + "/shape"));
     }
   }
+}
+
+TEST_CASE("Names are unique, as in Blender")
+{
+  scene::register_shapes();
+  scene::Scene s;
+  const auto add = [&](const char *name) {
+    return scene::add_object(s, name, scene::new_shape("sphere")).id;
+  };
+  const scene::ObjectId a = add("Sphere");
+  const scene::ObjectId b = add("Sphere");
+  const scene::ObjectId c = add("Sphere");
+  CHECK(scene::find_object(s, a)->name == "Sphere");
+  CHECK(scene::find_object(s, b)->name == "Sphere.001");
+  CHECK(scene::find_object(s, c)->name == "Sphere.002");
+
+  /* A duplicate of "Sphere.001" is "Sphere.003", not "Sphere.001.001". */
+  const scene::ObjectId d = scene::duplicate_object(s, b);
+  CHECK(scene::find_object(s, d)->name == "Sphere.003");
+
+  /* Rename: kept as typed when free; spaces at the ends go; a taken name gets a number. */
+  CHECK(scene::rename_object(s, a, "  Ball "));
+  CHECK(scene::find_object(s, a)->name == "Ball");
+  CHECK(scene::find_object_by_name(s, "Ball")->id == a);
+  CHECK(scene::rename_object(s, c, "Ball"));
+  CHECK(scene::find_object(s, c)->name == "Ball.001");
+  /* Renaming to its own name keeps it (it does not count as taken by itself). */
+  CHECK(scene::rename_object(s, c, "Ball.001"));
+  CHECK(scene::find_object(s, c)->name == "Ball.001");
+  /* "Sphere" is free again, so it is used as is. */
+  CHECK(scene::rename_object(s, d, "Sphere"));
+  CHECK(scene::find_object(s, d)->name == "Sphere");
+
+  CHECK_FALSE(scene::rename_object(s, a, "   "));
+  CHECK_FALSE(scene::rename_object(s, 999, "X"));
+  CHECK(scene::find_object(s, a)->name == "Ball");
+}
+
+TEST_CASE("Collections: add, move, remove")
+{
+  scene::register_shapes();
+  scene::Scene s;
+  const scene::ObjectId ob = scene::add_object(s, "Box", scene::new_shape("box")).id;
+  const scene::CollectionId a = scene::add_collection(s, scene::ROOT_COLLECTION);
+  const scene::CollectionId b = scene::add_collection(s, a);
+  CHECK(scene::find_collection(s, a)->name == "Collection");
+  CHECK(scene::find_collection(s, b)->name == "Collection.001");
+  CHECK(scene::parent_collection(s, b)->id == a);
+  CHECK(scene::add_collection(s, 999) == base::NO_ID);
+
+  /* Objects move between collections and are in exactly one. */
+  CHECK(scene::object_collection(s, ob)->id == scene::ROOT_COLLECTION);
+  CHECK(scene::move_object(s, ob, b));
+  CHECK(scene::object_collection(s, ob)->id == b);
+  CHECK(s.root.objects.empty());
+  CHECK(scene::move_object(s, ob, scene::ROOT_COLLECTION));
+  CHECK(scene::object_collection(s, ob)->id == scene::ROOT_COLLECTION);
+  CHECK_FALSE(scene::move_object(s, ob, 999));
+
+  /* A new object goes into the collection asked for; a duplicate next to its original. */
+  const scene::ObjectId in_b = scene::add_object(s, "Sphere", scene::new_shape("sphere"), b).id;
+  CHECK(scene::object_collection(s, in_b)->id == b);
+  const scene::ObjectId copy = scene::duplicate_object(s, in_b);
+  CHECK(scene::object_collection(s, copy)->id == b);
+
+  /* A collection cannot go into itself or into its own child: that would be a loop. */
+  CHECK_FALSE(scene::move_collection(s, a, a));
+  CHECK_FALSE(scene::move_collection(s, a, b));
+  CHECK_FALSE(scene::move_collection(s, scene::ROOT_COLLECTION, a));
+  /* Moving b up to the root keeps what is inside it. */
+  CHECK(scene::move_collection(s, b, scene::ROOT_COLLECTION));
+  CHECK(scene::parent_collection(s, b)->id == scene::ROOT_COLLECTION);
+  CHECK(scene::object_collection(s, in_b)->id == b);
+
+  /* Collection names are unique too; the root cannot be renamed. */
+  CHECK(scene::rename_collection(s, a, "Lights"));
+  CHECK(scene::rename_collection(s, b, "Lights"));
+  CHECK(scene::find_collection(s, b)->name == "Lights.001");
+  CHECK_FALSE(scene::rename_collection(s, scene::ROOT_COLLECTION, "X"));
+
+  /* Removing a collection moves its contents up; the active one falls back to the parent. */
+  CHECK(scene::move_collection(s, b, a));
+  s.active_collection = b;
+  CHECK(scene::remove_collection(s, b));
+  CHECK(scene::find_collection(s, b) == nullptr);
+  CHECK(scene::object_collection(s, in_b)->id == a);
+  CHECK(scene::object_collection(s, copy)->id == a);
+  CHECK(s.active_collection == a);
+  CHECK_FALSE(scene::remove_collection(s, scene::ROOT_COLLECTION));
+
+  /* Removing an object takes it out of its collection. */
+  CHECK(scene::remove_object(s, in_b));
+  CHECK(scene::find_collection(s, a)->objects.size() == 1);
+}
+
+TEST_CASE("Every registered shape has defaults and a known formula")
+{
+  scene::register_shapes();
+  for (const scene::ShapeType &type : scene::shape_types().all()) {
+    CAPTURE(type.id);
+    scene::Scene s;
+    scene::add_object(s, type.label, scene::new_shape(type.id));
+    const sdf::Program prog = scene::sdf_program(s);
+    REQUIRE(prog.prims.size() == 1);
+    /* Far away is far, so the formula exists (an unknown type gives 1e10). */
+    const float d = sdf::distance(prog, {30, 30, 30});
+    CHECK(d > 20.0f);
+    CHECK(d < 60.0f);
+  }
+}
+
+/* A sphere at the origin and a box at x = 1, each 1 m in radius / 2 m in size. */
+struct TwoShapes {
+  scene::Scene s;
+  scene::ObjectId sphere, box;
+  TwoShapes()
+  {
+    scene::register_shapes();
+    scene::register_modifiers();
+    sphere = scene::add_object(s, "Sphere", scene::new_shape("sphere")).id;
+    scene::Object &b = scene::add_object(s, "Box", scene::new_shape("box"));
+    b.transform.location = {1.0f, 0.0f, 0.0f};
+    box = b.id;
+  }
+  /* Set a Boolean setting through its path, as the Properties editor does. */
+  scene::ObjectId set(scene::ObjectId ob, size_t i, const char *prop, props::Value v)
+  {
+    return scene::set_property(s, scene::modifier_path(ob, i) + "/settings/" + prop, v);
+  }
+};
+
+TEST_CASE("Boolean modifier: the cutter is drawn only through it")
+{
+  TwoShapes t;
+  REQUIRE(scene::add_modifier(t.s, t.sphere, "BOOLEAN"));
+  /* No object chosen: nothing changes, both are drawn. */
+  CHECK(scene::sdf_program(t.s).prims.size() == 2);
+
+  CHECK(t.set(t.sphere, 0, "object", int(t.box)) == t.sphere);
+  const sdf::Program prog = scene::sdf_program(t.s);
+  CHECK(scene::operand_objects(t.s).contains(t.box));
+  /* One drawn object (the sphere), made of two shapes. */
+  int outputs = 0;
+  for (const sdf::Instruction &in : prog.code) {
+    outputs += in.op == sdf::OP_OUTPUT;
+  }
+  CHECK(outputs == 1);
+  /* Difference (the default): the box (x 0..2) cuts the sphere's right half away. */
+  CHECK(sdf::distance(prog, {-0.5f, 0, 0}) < 0.0f);
+  CHECK(sdf::distance(prog, {0.5f, 0, 0}) > 0.0f);
+  CHECK(sdf::distance(prog, {1.5f, 0, 0}) > 0.0f); /* the box itself is not drawn */
+
+  /* Union through the enum. */
+  CHECK(t.set(t.sphere, 0, "operation", int(scene::BooleanModifier::UNION)) == t.sphere);
+  CHECK(sdf::distance(scene::sdf_program(t.s), {1.5f, 0, 0}) < 0.0f);
+
+  /* Switched off: as if it was not there. */
+  scene::set_property(t.s, scene::modifier_path(t.sphere, 0) + "/show_viewport", false);
+  CHECK(scene::operand_objects(t.s).empty());
+  CHECK(scene::sdf_program(t.s).prims.size() == 2);
+}
+
+TEST_CASE("Boolean modifier: no loops, no dangling objects")
+{
+  TwoShapes t;
+  REQUIRE(scene::add_modifier(t.s, t.sphere, "BOOLEAN"));
+  REQUIRE(scene::add_modifier(t.s, t.box, "BOOLEAN"));
+  CHECK(t.set(t.sphere, 0, "object", int(t.box)) == t.sphere);
+  /* The box would use the sphere, which uses the box: refused. */
+  CHECK(t.set(t.box, 0, "object", int(t.sphere)) == base::NO_ID);
+  CHECK(std::get<scene::BooleanModifier>(scene::find_object(t.s, t.box)->modifiers[0].data).object == 0);
+  CHECK(scene::uses_object(t.s, t.sphere, t.box));
+  CHECK_FALSE(scene::uses_object(t.s, t.box, t.sphere));
+
+  /* Deleting the box: the sphere's Boolean now uses nothing. */
+  scene::remove_object(t.s, t.box);
+  CHECK(std::get<scene::BooleanModifier>(scene::find_object(t.s, t.sphere)->modifiers[0].data).object == 0);
+  CHECK(scene::sdf_program(t.s).prims.size() == 1);
+}
+
+TEST_CASE("Boolean modifier with a collection")
+{
+  TwoShapes t;
+  const scene::CollectionId cutters = scene::add_collection(t.s, scene::ROOT_COLLECTION, "Cutters");
+  scene::move_object(t.s, t.box, cutters);
+  scene::Object &b2 = scene::add_object(t.s, "Box", scene::new_shape("box"), cutters);
+  b2.transform.location = {-1.2f, 0.0f, 0.0f};
+  const scene::ObjectId box2 = b2.id;
+  scene::find_object(t.s, t.box)->transform.location = {1.2f, 0.0f, 0.0f};
+
+  REQUIRE(scene::add_modifier(t.s, t.sphere, "BOOLEAN"));
+  t.set(t.sphere, 0, "operand_type", int(scene::BooleanModifier::COLLECTION));
+  t.set(t.sphere, 0, "collection", int(cutters));
+  CHECK(scene::boolean_operands(t.s, t.sphere, std::get<scene::BooleanModifier>(
+                                                   scene::find_object(t.s, t.sphere)->modifiers[0].data))
+            .size() == 2);
+  /* Both boxes cut (x 0.2..2.2 and -2.2..-0.2): only a slice around x = 0 is left. */
+  const sdf::Program prog = scene::sdf_program(t.s);
+  CHECK(sdf::distance(prog, {0, 0, 0.5f}) < 0.0f);
+  CHECK(sdf::distance(prog, {0.5f, 0, 0}) > 0.0f);
+  CHECK(sdf::distance(prog, {-0.5f, 0, 0}) > 0.0f);
+  CHECK(scene::operand_objects(t.s).contains(box2));
+}
+
+TEST_CASE("Modifier stack: names, order, copy")
+{
+  TwoShapes t;
+  scene::add_modifier(t.s, t.sphere, "ROUND");
+  scene::add_modifier(t.s, t.sphere, "ROUND");
+  scene::add_modifier(t.s, t.sphere, "SOLIDIFY");
+  const auto &mods = scene::find_object(t.s, t.sphere)->modifiers;
+  CHECK(mods[0].name == "Round");
+  CHECK(mods[1].name == "Round.001");
+
+  /* Renaming by path keeps names unique. */
+  CHECK(scene::set_property(t.s, scene::modifier_path(t.sphere, 2) + "/name", std::string("Round")) ==
+        t.sphere);
+  CHECK(mods[2].name == "Round.002");
+
+  CHECK(scene::move_modifier(t.s, t.sphere, "Round.002", 0));
+  CHECK(mods[0].name == "Round.002");
+  CHECK(scene::duplicate_modifier(t.s, t.sphere, "Round.002"));
+  CHECK(mods[1].name == "Round.003");
+  CHECK(std::holds_alternative<scene::SolidifyModifier>(mods[1].data));
+  CHECK(scene::remove_modifier(t.s, t.sphere, "Round"));
+  CHECK(mods.size() == 3);
+
+  /* Lights cannot have modifiers. */
+  scene::ObjectId light = scene::add_object(t.s, "Light", scene::Light{}).id;
+  CHECK(scene::add_modifier(t.s, light, "ROUND") == nullptr);
+
+  /* Round grows the sphere: with only a Round of 0.5, x = 1.4 is inside. */
+  scene::Scene s;
+  const scene::ObjectId ball = scene::add_object(s, "Ball", scene::new_shape("sphere")).id;
+  scene::add_modifier(s, ball, "ROUND");
+  scene::set_property(s, scene::modifier_path(ball, 0) + "/settings/radius", 0.5f);
+  CHECK(sdf::distance(scene::sdf_program(s), {1.4f, 0, 0}) < 0.0f);
 }

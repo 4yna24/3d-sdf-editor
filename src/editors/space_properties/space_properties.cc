@@ -1,8 +1,11 @@
 #include "editors/space_properties/space_properties.hh"
 
+#include <algorithm>
+#include <functional>
 #include <variant>
 #include <vector>
 
+#include "editors/space_properties/properties_intern.hh"
 #include "scene/scene_props.hh"
 #include "scene/shape_type.hh"
 #include "ui/widgets.hh"
@@ -33,21 +36,63 @@ static bool tab_shown(const Tab &tab, wm::Context &ctx)
 /* ------------------------------------------------------------------------------------------ */
 /* Drawing helpers for tabs. */
 
-/** Every property of the struct at `path`, each with the widget its description asks for.
- * A change does not touch the data here: it runs "props.set" with the same path. */
-static void draw_struct(wm::Context &ctx, const std::string &path)
+void set_value(wm::Context &ctx, const std::string &path, props::Value value)
+{
+  props::Values args;
+  args.set("path", path);
+  args.set("value", std::move(value));
+  ctx.wm.run_operator("props.set", std::move(args));
+}
+
+/* What a pointer property can point at. Objects: SDF shapes, not the active object itself and
+ * not one that already uses it (that would make a loop). Collections: all of them. */
+static std::vector<ui::Choice> pointer_choices(wm::Context &ctx, const props::PropertyDesc &desc)
+{
+  const scene::Scene &scene = ctx.scene();
+  const scene::ObjectId self = scene.selection.active;
+  std::vector<ui::Choice> out;
+  if (desc.pointer_type == "OBJECT") {
+    for (const auto &[id, ob] : scene.objects) {
+      if (id != self && std::holds_alternative<scene::SdfShape>(ob.data) &&
+          !scene::uses_object(scene, id, self)) {
+        out.push_back({int(id), ob.name});
+      }
+    }
+  }
+  else if (desc.pointer_type == "COLLECTION") {
+    std::function<void(const scene::Collection &)> add = [&](const scene::Collection &c) {
+      out.push_back({int(c.id), c.name});
+      for (const scene::Collection &child : c.children) {
+        add(child);
+      }
+    };
+    add(scene.root);
+  }
+  std::ranges::sort(out, [](const ui::Choice &a, const ui::Choice &b) { return a.label < b.label; });
+  return out;
+}
+
+void draw_struct(wm::Context &ctx, const std::string &path)
 {
   const props::Ref ref = scene::resolve(ctx.scene(), path);
   if (!ref) {
     return;
   }
   for (const props::PropertyDesc &desc : ref.desc->props) {
+    if (!desc.shown(ref.data)) {
+      continue;
+    }
     props::Value value = desc.get(ref.data);
-    if (ui::property(desc, value)) {
-      props::Values args;
-      args.set("path", path + "/" + desc.id);
-      args.set("value", value);
-      ctx.wm.run_operator("props.set", std::move(args));
+    bool changed = false;
+    if (desc.type == props::Type::Pointer) {
+      int *id = std::get_if<int>(&value);
+      changed = id && ui::pointer_property(desc, *id, pointer_choices(ctx, desc));
+    }
+    else {
+      changed = ui::property(desc, value);
+    }
+    if (changed) {
+      set_value(ctx, path + "/" + desc.id, value);
     }
   }
 }
@@ -107,9 +152,8 @@ static void register_builtin_tabs()
   register_tab({"COLLECTION", "Collection", "CO", COLLECTION_GROUP, {}, draw_placeholder});
 
   register_tab({"OBJECT", "Object", "OB", OBJECT_GROUP, has_active, draw_object_tab});
-  /* TODO(later): modifiers (twist, bend, round, ... SDFs make these easy). */
   register_tab(
-      {"MODIFIERS", "Modifiers", "MD", OBJECT_GROUP, active_is<scene::SdfShape>, draw_placeholder});
+      {"MODIFIERS", "Modifiers", "MD", OBJECT_GROUP, active_is<scene::SdfShape>, draw_modifiers_tab});
   /* The object data tab: one per object type. TODO(roadmap 4): light, camera. */
   register_tab({"SHAPE", "Shape", "SH", OBJECT_GROUP, active_is<scene::SdfShape>, draw_shape_tab});
   register_tab({"LIGHT", "Light", "LI", OBJECT_GROUP, active_is<scene::Light>, draw_placeholder});
@@ -200,6 +244,7 @@ void register_type()
       .create = [] { return std::make_unique<PropertiesEditor>(); },
   });
   register_builtin_tabs();
+  register_modifier_menus();
 }
 
 }  // namespace editors::properties

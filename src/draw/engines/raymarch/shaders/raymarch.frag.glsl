@@ -1,6 +1,7 @@
 // Ray march fragment shader: one ray per pixel through the SDF program.
 //
-// Not a complete file: raymarch_engine.cc puts "#version", "#define MAX_PRIMITIVES" and
+// Not a complete file: raymarch_engine.cc puts "#version", "#define MAX_PRIMITIVES / MAX_CODE /
+// MAX_STACK" and
 // sdf/glsl/sdf_library.glsl (sd_primitive) in front of it. See draw/CMakeLists.txt.
 //
 // Colors are computed in linear light and turned into screen colors (gamma) at the end.
@@ -11,7 +12,7 @@ struct Primitive {
   vec4 params0;            // params[0..3]
   vec4 params1;            // params[4..7]
   vec4 color;
-  ivec4 info;              // x = type (PRIM_*), y = combine, z = object id
+  ivec4 info;              // x = type (PRIM_*), y = object id
   vec4 extra;              // x = distance scale (uneven scale, see scene::sdf_program)
 };
 
@@ -20,7 +21,14 @@ layout(std140) uniform Primitives
   Primitive prims[MAX_PRIMITIVES];
 };
 
-uniform int prim_count;
+// The program's steps: x = OP_*, y = index (prim, or object id for OP_OUTPUT),
+// z = the value's float bits (blend, radius, thickness). Same as sdf::Instruction.
+layout(std140) uniform Code
+{
+  ivec4 code[MAX_CODE];
+};
+
+uniform int code_count;
 uniform mat4 inv_view_proj;  // screen → world
 uniform vec3 camera_pos;
 uniform int has_light;
@@ -36,28 +44,55 @@ const vec3 GRID_COLOR = vec3(0.16);
 const vec3 X_AXIS_COLOR = vec3(0.6, 0.12, 0.15);
 const vec3 Y_AXIS_COLOR = vec3(0.25, 0.5, 0.1);
 
-// The distance from p to the nearest shape. `hit` = index of that shape.
-// TODO(later): combine operators (prims[i].info.y): smooth union, subtract, intersect.
-float map(vec3 p, out int hit)
+// The distance from p to the nearest shape, and that surface's colour.
+// Runs the program like a calculator with a stack, the same as sdf::evaluate() in sdf/intern/sdf.cc.
+// Keep the two alike.
+float map(vec3 p, out vec3 color, out int object_id)
 {
-  float d = 1e10;
-  hit = -1;
-  for (int i = 0; i < prim_count; i++) {
-    vec3 local = (prims[i].inverse_transform * vec4(p, 1.0)).xyz;
-    float di = sd_primitive(prims[i].info.x, local, prims[i].params0, prims[i].params1) *
-               prims[i].extra.x;
-    if (di < d) {
-      d = di;
-      hit = i;
+  float stack_d[MAX_STACK];
+  vec3 stack_c[MAX_STACK];
+  int top = 0;
+  float best = 1e10;
+  color = vec3(0.0);
+  object_id = 0;
+  for (int i = 0; i < code_count; i++) {
+    ivec4 c = code[i];
+    if (c.x == OP_PRIM) {
+      Primitive pr = prims[c.y];
+      vec3 local = (pr.inverse_transform * vec4(p, 1.0)).xyz;
+      stack_d[top] = sd_primitive(pr.info.x, local, pr.params0, pr.params1) * pr.extra.x;
+      stack_c[top] = pr.color.rgb;
+      top++;
+    }
+    else if (c.x == OP_ROUND) {
+      stack_d[top - 1] -= intBitsToFloat(c.z);
+    }
+    else if (c.x == OP_SHELL) {
+      stack_d[top - 1] = abs(stack_d[top - 1]) - intBitsToFloat(c.z);
+    }
+    else if (c.x == OP_OUTPUT) {
+      top--;
+      if (stack_d[top] < best) {
+        best = stack_d[top];
+        color = stack_c[top];
+        object_id = c.y;
+      }
+    }
+    else {  // UNION, SUBTRACT, INTERSECT
+      top--;
+      vec2 r = combine(c.x, stack_d[top - 1], stack_d[top], intBitsToFloat(c.z));
+      stack_d[top - 1] = r.x;
+      stack_c[top - 1] = mix(stack_c[top - 1], stack_c[top], r.y);
     }
   }
-  return d;
+  return best;
 }
 
 float map(vec3 p)
 {
-  int unused;
-  return map(p, unused);
+  vec3 unused_color;
+  int unused_id;
+  return map(p, unused_color, unused_id);
 }
 
 // The surface normal: the direction in which the distance grows fastest.
@@ -94,11 +129,14 @@ void main()
   // March: step forward by the distance to the nearest shape; nothing is closer, so it is safe.
   float t = 0.0;
   int hit = -1;
+  vec3 hit_color = vec3(0.0);
   for (int i = 0; i < MAX_STEPS && t < MAX_DISTANCE; i++) {
-    int h;
-    float d = map(origin + dir * t, h);
+    vec3 c;
+    int id;
+    float d = map(origin + dir * t, c, id);
     if (d < 0.0005 * max(t, 1.0)) {
-      hit = h;
+      hit = id;
+      hit_color = c;
       break;
     }
     t += d;
@@ -111,7 +149,7 @@ void main()
     vec3 to_light = has_light == 1 ? normalize(light_pos - p) : -dir;
     float diffuse = max(dot(n, to_light), 0.0);
     float facing = max(dot(n, -dir), 0.0);  // a little light from the camera, so no side is black
-    color = prims[hit].color.rgb * (0.04 + 0.75 * diffuse + 0.2 * facing);
+    color = hit_color * (0.04 + 0.75 * diffuse + 0.2 * facing);
   }
 
   // Ground grid on z = 0, as in Blender: 1 m lines, brighter 10 m lines, red X and green Y axis.

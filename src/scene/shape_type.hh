@@ -17,6 +17,8 @@ struct ShapeType {
   std::string label; /* "Sphere" */
   std::string icon;
   sdf::PrimType prim = sdf::PRIM_SPHERE;
+  /** Add menu: a separator goes between shapes of different groups (boxes, round, rings, ...). */
+  int menu_group = 0;
   props::StructDesc params; /* The shape's numbers, in the order they sit in SdfShape::params. */
 };
 

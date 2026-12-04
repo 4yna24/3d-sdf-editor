@@ -7,9 +7,12 @@ sdfe_add_module(editors
     space_view3d/camera.cc
     space_view3d/view3d_fly.cc
     space_outliner/space_outliner.cc
+    space_outliner/outliner_ops.cc
     space_properties/space_properties.cc
+    space_properties/properties_modifiers.cc
     space_preferences/space_preferences.cc
     object/object_ops.cc
+    object/object_modifier.cc
     file/file_ops.cc
   USES
     wm

@@ -3,7 +3,7 @@
 /* The property descriptions of scene data, and paths to reach them.
  * Blender's equivalent is RNA (rna_object.cc, ...). See ai/scene.md, "Property descriptions".
  *
- * A path names one struct:          "objects/2/transform"
+ * A path names one struct:          "objects/2/transform", "objects/2/modifiers/0/settings"
  * plus a property id names a value: "objects/2/transform/location"
  *
  * Read through resolve() + desc.get. Write only through set_property(): it clamps the value
@@ -22,6 +22,9 @@ const props::StructDesc &transform_desc();
 
 /** "objects/2" */
 std::string object_path(ObjectId id);
+
+/** "objects/2/modifiers/0". Add "/settings" for the modifier's own settings (blend, ...). */
+std::string modifier_path(ObjectId id, size_t index);
 
 /** The struct at `path`. Empty Ref when the path is wrong or the object is gone. */
 props::Ref resolve(Scene &scene, std::string_view path);

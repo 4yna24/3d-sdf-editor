@@ -16,10 +16,19 @@
 
 namespace props {
 
-enum class Type { Bool, Int, Float, Vec3, Color, Enum, String };
+/* Enum: an int, the index into `items`. Pointer: an int id of another piece of data (an object,
+ * a collection); `pointer_type` says which. props cannot list them, the owner of the data does. */
+enum class Type { Bool, Int, Float, Vec3, Color, Enum, String, Pointer };
 enum class Unit { None, Length, Angle };
 
 using Value = std::variant<bool, int, float, base::vec3, std::string>;
+
+/** One choice of an enum property. */
+struct EnumItem {
+  std::string id;    /* "UNION" */
+  std::string label; /* "Union" */
+  std::string tooltip;
+};
 
 /** One property: what it is called, its type, its limits. */
 struct PropertyDesc {
@@ -30,11 +39,16 @@ struct PropertyDesc {
   Value default_value;
   float min = -1e9f, max = 1e9f;
   Unit unit = Unit::None;
+  std::vector<EnumItem> items; /* Type::Enum */
+  std::string pointer_type;    /* Type::Pointer: "OBJECT", "COLLECTION" */
 
   /* How to read and write the value in a piece of data (the `data` of a Ref).
    * Empty for descriptions that only describe (operator inputs). */
   std::function<Value(const void *data)> get;
   std::function<void(void *data, const Value &value)> set;
+  /** Shown in the UI only when this is true (e.g. "Object" only when the operand is an object).
+   * Empty = always. */
+  std::function<bool(const void *data)> visible;
 
   PropertyDesc &range(float lo, float hi)
   {
@@ -51,6 +65,25 @@ struct PropertyDesc {
   {
     tooltip = std::move(text);
     return *this;
+  }
+  PropertyDesc &set_items(std::vector<EnumItem> list)
+  {
+    items = std::move(list);
+    return *this;
+  }
+  PropertyDesc &set_pointer_type(std::string t)
+  {
+    pointer_type = std::move(t);
+    return *this;
+  }
+  PropertyDesc &set_visible(std::function<bool(const void *data)> fn)
+  {
+    visible = std::move(fn);
+    return *this;
+  }
+  bool shown(const void *data) const
+  {
+    return !visible || visible(data);
   }
 };
 
@@ -106,6 +139,13 @@ class Values {
   void set(const std::string &id, Value value)
   {
     values_[id] = std::move(value);
+  }
+  /** Set every value of `other` here (overwriting the same ids). */
+  void merge(const Values &other)
+  {
+    for (const auto &[id, value] : other.values_) {
+      values_[id] = value;
+    }
   }
   bool has(const std::string &id) const
   {

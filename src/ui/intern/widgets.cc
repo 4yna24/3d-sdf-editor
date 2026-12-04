@@ -74,6 +74,16 @@ void same_line()
   ImGui::SameLine();
 }
 
+void push_id(int id)
+{
+  ImGui::PushID(id);
+}
+
+void pop_id()
+{
+  ImGui::PopID();
+}
+
 void align_right(float width)
 {
   const float x = ImGui::GetWindowWidth() - width - ImGui::GetStyle().WindowPadding.x;
@@ -137,10 +147,14 @@ static const void *tree_id(int id)
   return reinterpret_cast<const void *>(static_cast<intptr_t>(id));
 }
 
-bool begin_tree(const std::string &label, int id)
+bool begin_tree(const std::string &label, int id, bool selected)
 {
-  return ImGui::TreeNodeEx(
-      tree_id(id), TREE_FLAGS | ImGuiTreeNodeFlags_DefaultOpen, "%s", label.c_str());
+  ImGuiTreeNodeFlags flags = TREE_FLAGS | ImGuiTreeNodeFlags_DefaultOpen |
+                             ImGuiTreeNodeFlags_OpenOnArrow;
+  if (selected) {
+    flags |= ImGuiTreeNodeFlags_Selected;
+  }
+  return ImGui::TreeNodeEx(tree_id(id), flags, "%s", label.c_str());
 }
 
 void end_tree()
@@ -156,7 +170,95 @@ bool tree_item(const std::string &label, int id, bool selected)
     flags |= ImGuiTreeNodeFlags_Selected;
   }
   ImGui::TreeNodeEx(tree_id(id), flags, "%s", label.c_str());
-  return ImGui::IsItemClicked(ImGuiMouseButton_Left);
+  return item_clicked();
+}
+
+static bool mouse_was_dragged()
+{
+  const ImGuiIO &io = ImGui::GetIO();
+  return io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] >
+         io.MouseDragThreshold * io.MouseDragThreshold;
+}
+
+bool item_clicked()
+{
+  /* A row becomes "active" while the button is held on it; it stops being active on release. */
+  return ImGui::IsItemDeactivated() && !mouse_was_dragged() &&
+         ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+}
+
+bool item_double_clicked()
+{
+  return ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+}
+
+bool empty_space(const char *id)
+{
+  ImVec2 size = ImGui::GetContentRegionAvail();
+  size.x = std::max(size.x, 1.0f);
+  size.y = std::max(size.y, ImGui::GetFrameHeight());
+  ImGui::InvisibleButton(id, size, ImGuiButtonFlags_MouseButtonLeft);
+  return item_clicked();
+}
+
+bool begin_context_menu()
+{
+  return ImGui::BeginPopupContextItem();
+}
+
+void end_context_menu()
+{
+  ImGui::EndPopup();
+}
+
+EditResult rename_field(std::string &text, bool start)
+{
+  /* ImGui edits a char array. Copy in and out every frame; while the field is active ImGui keeps
+   * its own copy, so nothing is lost. */
+  char buffer[256];
+  const size_t n = std::min(text.size(), sizeof(buffer) - 1);
+  text.copy(buffer, n);
+  buffer[n] = '\0';
+
+  if (start) {
+    ImGui::SetKeyboardFocusHere();
+  }
+  ImGui::SetNextItemWidth(-FLT_MIN);
+  ImGui::InputText("##rename",
+                   buffer,
+                   sizeof(buffer),
+                   ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue);
+  text = buffer;
+  if (ImGui::IsItemDeactivated()) {
+    return ImGui::IsKeyPressed(ImGuiKey_Escape, false) ? EditResult::Cancel : EditResult::Confirm;
+  }
+  return EditResult::Editing;
+}
+
+void drag_source(const char *type, int id, const std::string &label)
+{
+  if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
+    ImGui::SetDragDropPayload(type, &id, sizeof(id));
+    ImGui::TextUnformatted(label.c_str());
+    ImGui::EndDragDropSource();
+  }
+}
+
+Drop drop_target(std::initializer_list<const char *> types)
+{
+  Drop drop;
+  if (!ImGui::BeginDragDropTarget()) {
+    return drop;
+  }
+  for (const char *type : types) {
+    if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(type)) {
+      drop.type = type;
+      drop.id = *static_cast<const int *>(payload->Data);
+      break;
+    }
+  }
+  ImGui::EndDragDropTarget();
+  return drop;
 }
 
 void spacing()
@@ -247,6 +349,48 @@ static bool float_field(const char *id, const props::PropertyDesc &desc, float &
   return true;
 }
 
+/* Few items: a row of buttons, one per item (Blender's "expanded" enum). Many: a dropdown. */
+static bool enum_field(const props::PropertyDesc &desc, int &v)
+{
+  const int count = int(desc.items.size());
+  if (count == 0) {
+    return false;
+  }
+  bool changed = false;
+  if (count <= 4) {
+    const float spacing = ImGui::GetStyle().ItemSpacing.x * 0.25f;
+    const float width = (ImGui::GetContentRegionAvail().x - spacing * float(count - 1)) / float(count);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {spacing, ImGui::GetStyle().ItemSpacing.y});
+    for (int i = 0; i < count; i++) {
+      if (i > 0) {
+        ImGui::SameLine();
+      }
+      ImGui::PushID(i);
+      if (toggle(desc.items[i].label, v == i, width) && v != i) {
+        v = i;
+        changed = true;
+      }
+      if (!desc.items[i].tooltip.empty()) {
+        tooltip(desc.items[i].tooltip);
+      }
+      ImGui::PopID();
+    }
+    ImGui::PopStyleVar();
+    return changed;
+  }
+  const char *current = v >= 0 && v < count ? desc.items[v].label.c_str() : "";
+  if (ImGui::BeginCombo("##value", current)) {
+    for (int i = 0; i < count; i++) {
+      if (ImGui::Selectable(desc.items[i].label.c_str(), v == i) && v != i) {
+        v = i;
+        changed = true;
+      }
+    }
+    ImGui::EndCombo();
+  }
+  return changed;
+}
+
 bool property(const props::PropertyDesc &desc, props::Value &value)
 {
   bool changed = false;
@@ -264,8 +408,25 @@ bool property(const props::PropertyDesc &desc, props::Value &value)
       changed |= float_field(ids[i], desc, (*v)[i]);
     }
   }
+  else if (bool *b = std::get_if<bool>(&value)) {
+    row_label(desc.label.c_str());
+    changed = ImGui::Checkbox("##value", b);
+  }
+  else if (int *i = std::get_if<int>(&value); i && desc.type == props::Type::Enum) {
+    row_label(desc.label.c_str());
+    changed = enum_field(desc, *i);
+  }
+  else if (int *i = std::get_if<int>(&value); i && desc.type == props::Type::Int) {
+    row_label(desc.label.c_str());
+    changed = ImGui::DragInt("##value", i, 0.1f, int(desc.min), int(desc.max), "%d",
+                             ImGuiSliderFlags_AlwaysClamp);
+  }
+  else if (std::string *text = std::get_if<std::string>(&value)) {
+    row_label(desc.label.c_str());
+    changed = text_field("##value", *text);
+  }
   else {
-    /* TODO(roadmap 4): bool (checkbox), int, string (text field), enum (dropdown), color. */
+    /* TODO(roadmap 4): color. Pointers: pointer_property(). */
     row_label(desc.label.c_str());
     ImGui::TextDisabled("(no widget yet)");
   }
@@ -274,6 +435,126 @@ bool property(const props::PropertyDesc &desc, props::Value &value)
   }
   ImGui::PopID();
   return changed;
+}
+
+bool pointer_property(const props::PropertyDesc &desc, int &id, const std::vector<Choice> &choices)
+{
+  ImGui::PushID(desc.id.c_str());
+  row_label(desc.label.c_str());
+  const char *current = "";
+  for (const Choice &c : choices) {
+    if (c.id == id) {
+      current = c.label.c_str();
+    }
+  }
+  bool changed = false;
+  if (ImGui::BeginCombo("##value", current)) {
+    if (ImGui::Selectable("None", id == 0) && id != 0) {
+      id = 0;
+      changed = true;
+    }
+    for (const Choice &c : choices) {
+      ImGui::PushID(c.id);
+      if (ImGui::Selectable(c.label.c_str(), c.id == id) && c.id != id) {
+        id = c.id;
+        changed = true;
+      }
+      ImGui::PopID();
+    }
+    if (choices.empty()) {
+      ImGui::TextDisabled("Nothing to choose");
+    }
+    ImGui::EndCombo();
+  }
+  if (!desc.tooltip.empty()) {
+    tooltip(desc.tooltip);
+  }
+  ImGui::PopID();
+  return changed;
+}
+
+bool panel_header(const char *id, bool open)
+{
+  ImGui::SetNextItemOpen(open, ImGuiCond_Always);
+  return ImGui::CollapsingHeader(id, ImGuiTreeNodeFlags_AllowOverlap);
+}
+
+float available_width()
+{
+  return ImGui::GetContentRegionAvail().x;
+}
+
+bool checkbox(const char *id, bool &value)
+{
+  return ImGui::Checkbox(id, &value);
+}
+
+bool text_field(const char *id, std::string &text, float width)
+{
+  char buffer[256];
+  const size_t n = std::min(text.size(), sizeof(buffer) - 1);
+  text.copy(buffer, n);
+  buffer[n] = '\0';
+  ImGui::SetNextItemWidth(width > 0.0f ? width : -FLT_MIN);
+  ImGui::InputText(id, buffer, sizeof(buffer));
+  const bool done = ImGui::IsItemDeactivatedAfterEdit() && !ImGui::IsKeyPressed(ImGuiKey_Escape);
+  if (done && text != buffer) {
+    text = buffer;
+    return true;
+  }
+  return false;
+}
+
+bool small_button(const std::string &label)
+{
+  return ImGui::SmallButton(label.c_str());
+}
+
+float small_button_width(const std::string &label)
+{
+  return ImGui::CalcTextSize(label.c_str(), nullptr, true).x +
+         ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetStyle().ItemSpacing.x;
+}
+
+bool begin_dropdown(const std::string &label, float width)
+{
+  const std::string popup = label + "##dropdown";
+  if (ImGui::Button(label.c_str(), {width < 0.0f ? -FLT_MIN : width, 0.0f})) {
+    ImGui::OpenPopup(popup.c_str());
+  }
+  /* Right below the button, as Blender's menus. */
+  const ImVec2 below{ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y};
+  if (!ImGui::IsPopupOpen(popup.c_str())) {
+    return false;
+  }
+  ImGui::SetNextWindowPos(below, ImGuiCond_Appearing);
+  return ImGui::BeginPopup(popup.c_str());
+}
+
+void end_dropdown()
+{
+  ImGui::EndPopup();
+}
+
+bool begin_menu_columns(const char *id, int count)
+{
+  return ImGui::BeginTable(id, std::max(count, 1), ImGuiTableFlags_SizingFixedFit);
+}
+
+void next_menu_column()
+{
+  ImGui::TableNextColumn();
+}
+
+void end_menu_columns()
+{
+  ImGui::EndTable();
+}
+
+void menu_heading(const std::string &label)
+{
+  ImGui::TextDisabled("%s", label.c_str());
+  ImGui::Separator();
 }
 
 }  // namespace ui

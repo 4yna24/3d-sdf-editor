@@ -29,6 +29,12 @@ Each module is one folder in `src/`. Inside it:
 | What objects hold (name, transform, shape) | [scene/object.hh](../src/scene/object.hh) |
 | The default scene (sphere + light) | [scene/intern/document.cc](../src/scene/intern/document.cc) |
 | A shape's numbers (radius, size) | [scene/shapes/](../src/scene/shapes/) |
+| The viewport Add menu (SDF ▸, Light ▸) | [editors/space_view3d/space_view3d.cc](../src/editors/space_view3d/space_view3d.cc), `register_add_menus()` |
+| Outliner right click menus (add an item) | [editors/space_outliner/space_outliner.cc](../src/editors/space_outliner/space_outliner.cc), `register_type()` |
+| Collections, unique names, moving objects | [scene/intern/scene.cc](../src/scene/intern/scene.cc) |
+| What a modifier does to the shape | [scene/intern/sdf_program.cc](../src/scene/intern/sdf_program.cc) |
+| A modifier's settings (Blend, Thickness) | [scene/modifiers/](../src/scene/modifiers/) |
+| The Modifiers tab, the Add Modifier panel | [editors/space_properties/properties_modifiers.cc](../src/editors/space_properties/properties_modifiers.cc) |
 | Which properties an object has (Transform, ...) | [scene/intern/scene_props.cc](../src/scene/intern/scene_props.cc) |
 | A Properties tab, or when it is shown | [editors/space_properties/space_properties.cc](../src/editors/space_properties/space_properties.cc) |
 | How a number field looks (degrees, "m") | [ui/intern/widgets.cc](../src/ui/intern/widgets.cc), `property()` |
@@ -86,10 +92,15 @@ One folder per editor type (`space_*`) or operator group.
 | **space_view3d/view3d_fly.cc** | `view3d.fly`: modal operator, WASD + mouse, uses Timer events. |
 | space_view3d/view3d_intern.hh | Shared inside the folder: `viewport_camera(area)`. |
 | **file/file_ops.cc** | `file.new` works. `file.open/save/save_as` are greyed out. Export submenu. Ctrl+N/O/S. |
-| **space_outliner/space_outliner.cc** | Collection tree. Click selects (runs `object.select`), Shift+click adds. |
+| **space_outliner/space_outliner.cc** | Collection tree sorted by name. Click selects, double click renames, right click menus (`OUTLINER_MT_*`), drag and drop. `outliner.item_rename`. |
+| **space_outliner/outliner_ops.cc** | `outliner.collection_new/delete/rename/activate/move`. |
+| space_outliner/outliner_intern.hh | Shared inside the folder: `register_operators()`. |
+| **space_properties/properties_modifiers.cc** | Modifiers tab: Add Modifier panel (columns from the registry), one panel per modifier, its `v` menu. |
+| space_properties/properties_intern.hh | Shared in the folder: `draw_struct()`, `set_value()`. |
 | **space_properties/space_properties.cc** | Tab registry (`register_tab`), tab column, Object tab (Transform), Shape tab (radius, size). Other tabs are placeholders. |
 | space_preferences/space_preferences.cc | *stub* (step 8). Also `preferences.show` (greyed out). |
-| **object/object_ops.cc** | `object.select`. Still to do: `object.add`, `object.delete`, ... |
+| **object/object_modifier.cc** | `object.modifier_add/remove/copy/move_up/move_down/move_to_index` (by modifier name, on the active object). |
+| **object/object_ops.cc** | `object.select/deselect`, `object.shape_add` (arg `shape`), `object.light_add` (arg `type`), `object.delete`, `object.duplicate`, `object.rename`, `object.move_to_collection`. X, Delete, Shift+D. |
 | `*.hh` next to each | Only `register_type()` or `register_operators()`. |
 
 ### wm — `src/wm/` (window manager, the heart of the UI)
@@ -101,7 +112,7 @@ One folder per editor type (`space_*`) or operator group.
 | **editor.hh** | **intern/editor.cc** | `Editor` (base class of every editor), `EditorType`, its registry. |
 | **operator.hh** | **intern/operator.cc** | `OperatorType` (`poll/exec/invoke/modal`, `modal_timer`), `Result`, its registry. |
 | **keymap.hh** | **intern/keymap.cc** | `Keymap`, `KeymapItem` (key → operator id), `shortcut_text()`. |
-| **menu.hh** | **intern/menu.cc** | `MenuType` (list of operator ids), `draw_menu()`. |
+| **menu.hh** | **intern/menu.cc** | `MenuType`, `MenuItem` (operator id + args + label), `draw_menu()`, `draw_menu_items()` (right click menus). |
 | **context.hh** | **intern/context.cc** | `Context`: what every editor and operator gets. |
 | **notifier.hh** | — | `Notifier {Category, Action, id}`. |
 | **wm_operators.hh** | **intern/wm_operators.cc** | `wm.quit`, `edit.undo`, `edit.redo`, `props.set` (every value change), the "Window" keymap. |
@@ -115,9 +126,9 @@ One folder per editor type (`space_*`) or operator group.
 |---|---|
 | **engine.hh**, **intern/engine.cc** | `Engine` interface, `EngineType` registry, `register_engines()`. The registry works: the viewport switch reads it. |
 | **engines/raymarch/raymarch_engine.cc** | Compiles the shader, sets its uniforms, draws one full-screen triangle into the viewport image. |
-| **engines/raymarch/shaders/raymarch.frag.glsl** | The ray marcher: march, normal, light, ground grid. Glued after `sdf_library.glsl` by CMake. |
+| **engines/raymarch/shaders/raymarch.frag.glsl** | The ray marcher: `map()` runs the program steps (same as `sdf::evaluate`), march, normal, light, ground grid. Glued after `sdf_library.glsl` by CMake. |
 | engines/mesh/ | *stub* (step 7). `available()` = false, so the viewport shows a note. |
-| **gpu_scene.hh**, **intern/gpu_scene.cc** | `sdf_program()` → uniform buffer (std140, max 96 shapes), and the first light. |
+| **gpu_scene.hh**, **intern/gpu_scene.cc** | `sdf_program()` → two uniform buffers (shapes: std140, max 96; steps: max 512), and the first light. |
 | overlay/ | *stub*: light icons, selection outline. (The grid is in the ray march shader for now.) |
 | **view.hh** | `View`: view + projection matrix, size, camera position. |
 
@@ -132,21 +143,24 @@ One folder per editor type (`space_*`) or operator group.
 | Header | Code | What is in it |
 |---|---|---|
 | **ui.hh** | **intern/ui.cc** | `init`, `begin_frame/end_frame`, `header_height()`, `wants_mouse()`, `popup_open()`, cursor. |
-| **widgets.hh** | **intern/widgets.cc** | `begin_header/begin_region`, labels, `button`, `toggle`, `begin_menu/menu_item`, `begin_tree/tree_item`, `panel`, `begin_column`, `property()` (widget from a description). |
+| **widgets.hh** | **intern/widgets.cc** | `begin_header/begin_region`, labels, `button`, `toggle`, `begin_menu/menu_item`, `begin_tree/tree_item`, `item_clicked/item_double_clicked`, `begin_context_menu`, `rename_field`, `drag_source/drop_target`, `empty_space`, `panel`, `begin_column`, `property()` (widget from a description). |
 | **theme.hh** | **intern/theme.cc** | Colors and sizes. |
 
 ### scene — `src/scene/` (the data, no UI, no OpenGL)
 
 | Header | Code | What is in it |
 |---|---|---|
+| **modifier.hh** | **intern/object_modifier.cc** | `Modifier` (name, show_viewport, show_expanded, data), `BooleanModifier`, `SolidifyModifier`, `RoundModifier`. Code: add/remove/move/duplicate, `boolean_operands`, `uses_object` (loops), `operand_objects`. |
+| **modifier_type.hh** | **intern/modifier_type.cc** | `ModifierType` registry (label, category, settings desc), `register_modifiers()`, `new_modifier()`, `modifier_desc()`. |
+| **modifiers/*.cc** | | One modifier type each: boolean, round, solidify. |
 | **object.hh** | (intern/scene.cc) | `Object`, `Transform` (location, rotation, scale: 3 numbers each), `matrix()`, `SdfShape`, `Light`, `Camera`. |
 | **scene_props.hh** | **intern/scene_props.cc** | Property descriptions of scene data (`transform_desc`), paths (`objects/2/transform`, `objects/2/shape`), `resolve()`, `set_property()`. |
-| **scene.hh** | **intern/scene.cc** | `Scene`, `Collection`, `Selection`, `add_object/remove_object/find_object`, `select/deselect_all/is_selected`. |
+| **scene.hh** | **intern/scene.cc** | `Scene`, `Collection` (with id), `Selection`, add/remove/duplicate/rename objects, unique names, add/remove/rename/move collections, `move_object`, `select/deselect/is_selected`. |
 | **document.hh** | **intern/document.cc** | `Document` (scene + file path), `new_document()`. |
 | **shape_type.hh** | **intern/shape_type.cc** | `ShapeType` registry, `register_shapes()`, `link_params()` (gives shape numbers get/set), `new_shape()`. |
-| **sdf_program.hh** | **intern/sdf_program.cc** | `sdf_program(scene)`: visible shapes → flat `sdf::Program`. |
-| **shapes/sphere.cc, box.cc** | | One shape type each. `shapes/shapes.hh` lists them. |
-| tests/test_scene.cc | | Default document, select, remove, set by path, transform matrix, uneven scale. |
+| **sdf_program.hh** | **intern/sdf_program.cc** | `sdf_program(scene)`: visible shapes and their modifiers → `sdf::Program` steps. |
+| **shapes/*.cc** | | One shape type each (18: sphere, box, round box, box frame, ellipsoid, cylinder, cone, round cone, capsule, torus, capped torus, link, hexagonal and triangular prism, octahedron, pyramid, cut sphere, hollow sphere). `shapes/shapes.hh` lists them. |
+| tests/test_scene.cc | | Default document, select, remove, set by path, transform matrix, uneven scale, unique names, collections, every shape. |
 
 ### prefs — `src/prefs/`
 
@@ -158,17 +172,17 @@ One folder per editor type (`space_*`) or operator group.
 
 | File | What is in it |
 |---|---|
-| **sdf.hh**, **intern/sdf.cc** | `Primitive`, `Program`, `distance()`. sdf.cc compiles the GLSL file as C++. |
-| **glsl/sdf_library.glsl** | `sd_sphere`, `sd_box`, `sd_primitive()` (the type switch). Shared by CPU and GPU. |
+| **sdf.hh**, **intern/sdf.cc** | `Primitive`, `OpCode`, `Instruction`, `Program`, `evaluate()` (the stack calculator), `distance()`. sdf.cc compiles the GLSL file as C++. |
+| **glsl/sdf_library.glsl** | `smooth_min/max`, `combine()` (union, difference, intersect with blend). One `sd_*` per shape (Inigo Quilez), `sd_primitive()` (the type switch, turns Y-up formulas to Z-up). Shared by CPU and GPU. |
 | raycast.hh | *stub* (step 6): picking. |
 | mesher.hh | *stub* (step 7). |
-| tests/test_sdf.cc | Sphere, box, empty program. |
+| tests/test_sdf.cc | Sphere, box, empty program, every shape inside/outside, shapes stand on Z. |
 
 ### props — `src/props/` (property system, like Blender's RNA)
 
 | File | What is in it |
 |---|---|
-| **props.hh**, **intern/props.cc** | `PropertyDesc` (name, type, range, `get`/`set`), `StructDesc` + `add_member()`, `Ref` (data + description), `Values`, `clamp()`. |
+| **props.hh**, **intern/props.cc** | `PropertyDesc` (name, type, range, enum `items`, `pointer_type`, `visible`, `get`/`set`), `StructDesc` + `add_member()`, `Ref` (data + description), `Values`, `clamp()`. |
 | tests/test_props.cc | |
 
 ### gpu — `src/gpu/` (the only module that calls OpenGL)

@@ -7,14 +7,15 @@
 #include <cstdint>
 #include <string>
 #include <variant>
+#include <vector>
 
 #include "base/id.hh"
 #include "base/math.hh"
+#include "scene/modifier.hh"
 #include "sdf/sdf.hh"
 
 namespace scene {
 
-using ObjectId = base::Id;
 using ShapeTypeId = std::string; /* "sphere", "box": the id of a registered ShapeType. */
 
 struct Transform {
@@ -38,7 +39,6 @@ struct SdfShape {
   ShapeTypeId type;
   std::array<float, 8> params{}; /* What each number means is given by the shape type. */
   Material material;
-  sdf::Combine combine = sdf::Combine::Union;
 };
 
 struct Light {
@@ -59,6 +59,8 @@ struct Object {
   std::string name;
   bool visible = true;
   Transform transform;
+  /** Applied in order, top to bottom, as in Blender. Only SDF shapes use them. */
+  std::vector<Modifier> modifiers;
   uint64_t version = 0; /* Goes up on every change. See ai/scene.md, "Change tracking". */
   Data data;
 };

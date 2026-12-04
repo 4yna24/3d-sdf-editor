@@ -27,12 +27,24 @@ Roadmap steps 1 and 2 are done.
 - File → New, File → Quit, Ctrl+Q.
 - The app sleeps when nothing happens.
 
-- Outliner: the scene tree. Click selects, Shift+click adds.
+- Outliner: the scene tree, sorted by name (collections first). Click selects, Shift+click adds.
+  Click a collection: new objects go there. Double click renames (Enter / click away keeps,
+  Esc cancels; a taken name gets ".001"). Right click: Copy, Paste (greyed out, not written yet),
+  Duplicate, Delete, Select, Deselect, Rename; on a collection: New Collection, Rename, Delete;
+  on empty space: New Collection. Drag objects or collections onto a collection to move them in,
+  onto empty space to move them to the Scene Collection.
 - Properties: Blender's tab column. Object tab → Transform (location, rotation in degrees, scale) can be edited.
   Other tabs are placeholders. Tabs depend on the object type (Shape, Light, Camera).
 
 - 3D Viewport: ray marched shapes, lit by the first Light, ground grid with X/Y axes.
-  Editing in Properties updates it live. View → Fly Navigation: WASD + mouse, Q/E down/up,
+  Editing in Properties updates it live. Add menu: SDF ▸ 18 shapes (Inigo Quilez's formulas),
+  Light ▸ Point, Sun. X / Delete deletes, Shift+D duplicates (viewport and Outliner).
+
+- Properties → Modifiers tab (SDF shapes): **Add Modifier** opens a panel with one column per
+  category. Boolean (Intersect / Union / Difference with an Object or a Collection, **Blend** for a
+  smooth joint), Round, Solidify. Each modifier is a panel: open/close, show in viewport, name,
+  `v` menu (Duplicate, Move to First / Last / Up / Down), `X` deletes. The stack runs top to bottom.
+  Objects used by a Boolean are drawn only through it. View → Fly Navigation: WASD + mouse, Q/E down/up,
   wheel = speed, Esc or click stops.
 
 ## Only 3 files matter right now
@@ -73,22 +85,23 @@ List the stubs of a step: `grep -rn "TODO(roadmap 3" src`
 | ~~Paths, get/set by path~~ (done: transform, shape). Next: light, material | [src/scene/intern/scene_props.cc](../src/scene/intern/scene_props.cc) |
 | ~~The `props.set` operator~~ (done; undo still missing) | [src/wm/intern/wm_operators.cc](../src/wm/intern/wm_operators.cc) |
 | Undo: store scene copies | [src/wm/intern/undo.cc](../src/wm/intern/undo.cc) |
-| ~~`select`~~ (done), `rename`, `set_transform`, collections | [src/scene/scene.hh](../src/scene/scene.hh), [intern/scene.cc](../src/scene/intern/scene.cc) |
-| `object.add`, `object.delete`, ... | [src/editors/object/object_ops.cc](../src/editors/object/object_ops.cc) |
-| Add menu: one `object.add` per shape | [src/editors/space_view3d/space_view3d.cc](../src/editors/space_view3d/space_view3d.cc) |
+| ~~`select`, `rename`, collections~~ (done), `set_transform` | [src/scene/scene.hh](../src/scene/scene.hh), [intern/scene.cc](../src/scene/intern/scene.cc) |
+| ~~`object.shape_add`, `object.light_add`, `object.delete`, `object.duplicate`, `object.rename`~~ (done). Next: `object.copy`, `object.paste` | [src/editors/object/object_ops.cc](../src/editors/object/object_ops.cc) |
+| ~~Add menu: one item per shape~~ (done). Next: Shift+A opens it at the mouse | [src/editors/space_view3d/space_view3d.cc](../src/editors/space_view3d/space_view3d.cc) |
 
 ### Step 4: Outliner and Properties
 
 | Do | Where |
 |---|---|
 | `ui::property()`: float and vec3 done; bool, int, color, enum next | [src/ui/widgets.hh](../src/ui/widgets.hh) |
-| ~~Tree, click to select~~ (done). Double click to rename | [src/editors/space_outliner/](../src/editors/space_outliner/) |
+| ~~Tree, click to select, double click to rename, right click menus, drag and drop~~ (done). Next: eye icon | [src/editors/space_outliner/](../src/editors/space_outliner/) |
 | ~~Tab column, Object tab, Shape tab~~ (done). Fill Light, Material | [src/editors/space_properties/](../src/editors/space_properties/) |
 
 ### Later steps
 
 | Step | Where |
 |---|---|
+| — | ~~Modifiers: Boolean, Round, Solidify~~ (done). Next: deform modifiers (Mirror, Array, Twist, Bend) need a point stack in the program | `scene/modifiers/`, `scene/intern/sdf_program.cc`, `sdf/` |
 | 5. ~~Viewport drawing, fly camera~~ (done). Still: orbit camera, selection outline, shadows | `draw/engines/raymarch/`, `editors/space_view3d/` |
 | 6. Click to select | `sdf/raycast.hh`, `view3d.select` in the View3D keymap |
 | 7. Mesh mode | `sdf/mesher.hh`, `base/thread_pool.hh`, `wm/jobs.hh`, `draw/engines/mesh/` |
@@ -102,6 +115,7 @@ Fine for now. Fix them when a step needs it.
 - All events go to the first window (`handle_event`). A second window needs this fixed.
 - ImGui is set up for one window only (`open_window`).
 - Workspace tabs do nothing when clicked (`space_topbar.cc`).
+- Undo is still a stub: operators mark `undo = true`, but nothing is stored yet.
 - Editor icons are short text ("3D", "OL").
 - `file.new` and `wm.quit` do not ask about unsaved changes.
 

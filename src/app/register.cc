@@ -9,6 +9,7 @@
 #include "editors/space_properties/space_properties.hh"
 #include "editors/space_topbar/space_topbar.hh"
 #include "editors/space_view3d/space_view3d.hh"
+#include "scene/modifier_type.hh"
 #include "scene/shape_type.hh"
 #include "wm/wm_operators.hh"
 
@@ -18,6 +19,7 @@ namespace app {
 void register_all()
 {
   scene::register_shapes();
+  scene::register_modifiers();
   draw::register_engines();
 
   wm::register_types();
