@@ -1,7 +1,8 @@
 # Rendering
 
-**Status:** ray march mode works: shapes, one point light (or a headlight), ground grid, fly camera.
-It renders into one image per viewport, only when something changed. Not yet: orbit camera, shadows,
+**Status:** ray march mode works: shapes, one point light (or a headlight), ground grid, fly camera,
+orbit / pan / zoom / frame, click to select, an orange tint on selected objects.
+It renders into one image per viewport, only when something changed. Not yet: shadows,
 selection outline, depth for overlays, mesh mode.
 **Code:** math and mesher in `src/sdf/`, drawing in `src/draw/`, OpenGL in `src/gpu/`,
 camera in `src/editors/space_view3d/`. Every file: [map.md](map.md).
@@ -100,20 +101,28 @@ Preferences → System can force a choice.
 Not a scene object. Each 3D Viewport has its own, saved with the layout.
 
 ```
-ViewportCamera:  position, yaw, pitch, fov        (editors/space_view3d/camera.hh)
+ViewportCamera:  position, yaw, pitch, fov, distance   (editors/space_view3d/camera.hh)
+pivot = position + forward × distance                   orbit and zoom work around it
 ```
 
-Now: **View → Fly Navigation** (`view3d.fly`): mouse looks, WASD moves, Q/E down/up, wheel = speed,
-Esc / Enter / click stops and the camera stays. Planned (orbit, Blender's default):
+**View → Fly Navigation** (`view3d.fly`): mouse looks, WASD moves, Q/E down/up, wheel = speed,
+Esc / Enter / click stops and the camera stays. The pivot moves along.
 
-| Input | Action (`view3d.*` operators) |
-|---|---|
-| Middle mouse | Orbit |
-| Shift + middle | Pan |
-| Wheel / Ctrl + middle | Zoom |
-| Numpad 1 / 3 / 7 (Ctrl: opposite) | Front / right / top |
-| Numpad 5 | Perspective / ortho |
-| Numpad . | Frame selected |
+Mouse, as in Blender ([view3d_navigate.cc](../src/editors/space_view3d/view3d_navigate.cc)):
+
+| Input | Action | Status |
+|---|---|---|
+| Middle drag | `view3d.orbit`: turn around the pivot | works |
+| Shift + middle drag | `view3d.pan`: up/down/left/right, never forward. The pivot stays under the mouse | works |
+| Wheel | `view3d.zoom`: toward / away from the pivot, never past it | works |
+| Numpad . (and .) | `view3d.view_selected`: frame the selection, it becomes the pivot | works (size is rough) |
+| Ctrl + middle drag | Zoom | later |
+| Numpad 1 / 3 / 7 (Ctrl: opposite) | Front / right / top | later |
+| Numpad 5 | Perspective / ortho | later |
+
+- Orbit and pan capture the mouse, so a drag never stops at the screen edge.
+- Blender's main `.` opens a pivot menu. We have none, so it frames too.
+- Framing guesses the size from the shape numbers. Exact bounds from the SDF come later.
 
 The camera makes the `View` ([draw/view.hh](../src/draw/view.hh)): view and projection matrices.
 
@@ -129,16 +138,20 @@ Lights are objects: **Sun** (direction) and **Point** (position), with color and
 Lambert + Blinn-Phong. Soft shadows by marching toward each light (ray march only).
 Ambient occlusion later.
 
-## Picking (step 6)
+## Picking — [view3d_select.cc](../src/editors/space_view3d/view3d_select.cc)
 
 1. Mouse position → ray (from the viewport camera).
-2. `sdf::raycast()` marches it **on the CPU** ([sdf/raycast.hh](../src/sdf/raycast.hh)) → object id.
-3. That object is selected. Nothing hit → selection cleared.
-4. Lights and cameras: by distance to their icon on screen.
+2. `sdf::raycast_all()` marches it **on the CPU** ([sdf/raycast.hh](../src/sdf/raycast.hh)), once
+   per object (per OUTPUT) → every object on the ray, nearest first.
+3. The front one is selected. When the active object is under the mouse, the one behind it is
+   picked instead, then the next, then the front one again (Blender's click cycling).
+   Nothing hit → selection cleared. Hidden objects are not in the program, so they are skipped.
+4. Later: lights and cameras, by distance to their icon on screen.
 
 Works the same in both modes and without a GPU.
 
 ## Showing the selection
 
-- Ray march: the shader gets the selected ids and draws an outline or tint.
-- Mesh: the selected mesh is drawn again as an outline.
+- Ray march now: each OUTPUT step carries 0 / 1 / 2 (not / selected / active) in its unused 4th
+  slot ([gpu_scene.cc](../src/draw/intern/gpu_scene.cc)). The shader tints that object orange.
+- Later: an outline instead (Blender's look). Mesh: the selected mesh drawn again as an outline.

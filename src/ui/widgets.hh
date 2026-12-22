@@ -112,6 +112,9 @@ bool begin_tree(const std::string &label, int id, bool selected = false);
 void end_tree();
 /** One row without children. Drawn highlighted when `selected`. True when clicked. */
 bool tree_item(const std::string &label, int id, bool selected);
+/** An eye icon at the right end of the row drawn last (open or closed), as Blender's Outliner
+ * shows. True when clicked. `id` keeps the rows' eyes apart. */
+bool eye_toggle(int id, bool open);
 
 /* Asking about the widget drawn last. */
 

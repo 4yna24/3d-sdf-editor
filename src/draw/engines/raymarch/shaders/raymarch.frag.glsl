@@ -23,6 +23,7 @@ layout(std140) uniform Primitives
 
 // The program's steps: x = OP_*, y = index (prim, or object id for OP_OUTPUT),
 // z = the value's float bits (blend, radius, thickness). Same as sdf::Instruction.
+// w = OP_OUTPUT only: 0 = not selected, 1 = selected, 2 = active (see draw/intern/gpu_scene.cc).
 layout(std140) uniform Code
 {
   ivec4 code[MAX_CODE];
@@ -43,6 +44,9 @@ const vec3 BACKGROUND = vec3(0.045);
 const vec3 GRID_COLOR = vec3(0.16);
 const vec3 X_AXIS_COLOR = vec3(0.6, 0.12, 0.15);
 const vec3 Y_AXIS_COLOR = vec3(0.25, 0.5, 0.1);
+const vec3 SELECTED_COLOR = vec3(0.95, 0.35, 0.02);  // Blender's orange
+const vec3 ACTIVE_COLOR = vec3(1.0, 0.65, 0.25);     // lighter, for the active object
+// TODO(roadmap 5): an outline instead of a tint, as Blender draws it.
 
 // The distance from p to the nearest shape, and that surface's colour.
 // Runs the program like a calculator with a stack, the same as sdf::evaluate() in sdf/intern/sdf.cc.
@@ -76,6 +80,9 @@ float map(vec3 p, out vec3 color, out int object_id)
         best = stack_d[top];
         color = stack_c[top];
         object_id = c.y;
+        if (c.w != 0) {
+          color = mix(color, c.w == 2 ? ACTIVE_COLOR : SELECTED_COLOR, 0.4);
+        }
       }
     }
     else {  // UNION, SUBTRACT, INTERSECT

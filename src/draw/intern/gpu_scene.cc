@@ -22,7 +22,8 @@ struct GpuPrimitive {
 };
 static_assert(sizeof(GpuPrimitive) == 144, "must match the std140 layout in the shader");
 
-/* One step: op, index, value (the float's bits), unused. An ivec4 in the shader. */
+/* One step: op, index, value (the float's bits), selection. An ivec4 in the shader.
+ * The last one is only for OUTPUT: 0 = not selected, 1 = selected, 2 = active. */
 using GpuInstruction = int32_t[4];
 
 /* How much of the program fits: whole objects only, so the shader never reads past the
@@ -75,6 +76,10 @@ void GpuScene::sync(const scene::Scene &scene)
     code[i][1] = in.index;
     code[i][2] = std::bit_cast<int32_t>(in.value); /* intBitsToFloat() in the shader */
     code[i][3] = 0;
+    if (in.op == sdf::OP_OUTPUT) {
+      const auto id = scene::ObjectId(in.index);
+      code[i][3] = id == scene.selection.active ? 2 : scene::is_selected(scene, id) ? 1 : 0;
+    }
   }
   code_.upload(code.data(), code.size() * sizeof(GpuInstruction));
 

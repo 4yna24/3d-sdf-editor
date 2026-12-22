@@ -22,6 +22,12 @@ Each module is one folder in `src/`. Inside it:
 | A hotkey (Ctrl+N, Ctrl+S) | [editors/file/file_ops.cc](../src/editors/file/file_ops.cc) |
 | What the 3D Viewport header shows, when it renders | [editors/space_view3d/space_view3d.cc](../src/editors/space_view3d/space_view3d.cc) |
 | Fly mode keys and speed | [editors/space_view3d/view3d_fly.cc](../src/editors/space_view3d/view3d_fly.cc) |
+| Orbit, pan, zoom, Frame Selected (keys, speed) | [editors/space_view3d/view3d_navigate.cc](../src/editors/space_view3d/view3d_navigate.cc) |
+| Click to select, cycling through objects behind | [editors/space_view3d/view3d_select.cc](../src/editors/space_view3d/view3d_select.cc) |
+| How a ray finds objects (picking) | [sdf/intern/raycast.cc](../src/sdf/intern/raycast.cc) |
+| The selection tint color | [raymarch.frag.glsl](../src/draw/engines/raymarch/shaders/raymarch.frag.glsl), `SELECTED_COLOR` |
+| The Outliner eye icon | [editors/space_outliner/space_outliner.cc](../src/editors/space_outliner/space_outliner.cc), `draw_object()`; drawn by `eye_toggle()` in [ui/intern/widgets.cc](../src/ui/intern/widgets.cc) |
+| How Boolean modifiers join objects | [scene/intern/sdf_program.cc](../src/scene/intern/sdf_program.cc), `emit_join()` |
 | The viewport camera (start position, field of view) | [editors/space_view3d/camera.cc](../src/editors/space_view3d/camera.cc) |
 | How shapes look in the viewport (light, grid, colors) | [draw/engines/raymarch/shaders/raymarch.frag.glsl](../src/draw/engines/raymarch/shaders/raymarch.frag.glsl) |
 | Colors and spacing of the UI | [ui/intern/theme.cc](../src/ui/intern/theme.cc) |
@@ -88,11 +94,13 @@ One folder per editor type (`space_*`) or operator group.
 | **screen/screen_ops.cc** | `screen.area_move` (modal: drag edge, Esc undoes), `screen.space_type_set`. |
 | **space_topbar/space_topbar.cc** | Top bar editor. Registers the File and Edit menus. Draws workspace tabs (not clickable yet). |
 | **space_view3d/space_view3d.cc** | 3D Viewport editor: View menu (Fly), Ray march \| Mesh switch. Owns its camera, engine and image; renders only when something changed. |
-| **space_view3d/camera.hh/.cc** | `ViewportCamera`: position, yaw, pitch, fov → view and projection matrix. Not a scene object. |
+| **space_view3d/camera.hh/.cc** | `ViewportCamera`: position, yaw, pitch, fov, distance to the pivot → view and projection matrix. `orbit/pan/zoom/frame`. Not a scene object. |
 | **space_view3d/view3d_fly.cc** | `view3d.fly`: modal operator, WASD + mouse, uses Timer events. |
-| space_view3d/view3d_intern.hh | Shared inside the folder: `viewport_camera(area)`. |
+| **space_view3d/view3d_navigate.cc** | `view3d.orbit` (middle drag), `view3d.pan` (Shift+middle), `view3d.zoom` (wheel), `view3d.view_selected` (Numpad . and .). |
+| **space_view3d/view3d_select.cc** | `view3d.select`: left click → `sdf::raycast_all` → `object.select`. Click again: the object behind. |
+| space_view3d/view3d_intern.hh | Shared inside the folder: `viewport_camera(area)`, the `register_*_operator(s)()`. |
 | **file/file_ops.cc** | `file.new` works. `file.open/save/save_as` are greyed out. Export submenu. Ctrl+N/O/S. |
-| **space_outliner/space_outliner.cc** | Collection tree sorted by name. Click selects, double click renames, right click menus (`OUTLINER_MT_*`), drag and drop. `outliner.item_rename`. |
+| **space_outliner/space_outliner.cc** | Collection tree sorted by name. Click selects, double click renames, right click menus (`OUTLINER_MT_*`), drag and drop, eye icon (`props.set` on `objects/<id>/visible`). `outliner.item_rename`. |
 | **space_outliner/outliner_ops.cc** | `outliner.collection_new/delete/rename/activate/move`. |
 | space_outliner/outliner_intern.hh | Shared inside the folder: `register_operators()`. |
 | **space_properties/properties_modifiers.cc** | Modifiers tab: Add Modifier panel (columns from the registry), one panel per modifier, its `v` menu. |
@@ -128,7 +136,7 @@ One folder per editor type (`space_*`) or operator group.
 | **engines/raymarch/raymarch_engine.cc** | Compiles the shader, sets its uniforms, draws one full-screen triangle into the viewport image. |
 | **engines/raymarch/shaders/raymarch.frag.glsl** | The ray marcher: `map()` runs the program steps (same as `sdf::evaluate`), march, normal, light, ground grid. Glued after `sdf_library.glsl` by CMake. |
 | engines/mesh/ | *stub* (step 7). `available()` = false, so the viewport shows a note. |
-| **gpu_scene.hh**, **intern/gpu_scene.cc** | `sdf_program()` → two uniform buffers (shapes: std140, max 96; steps: max 512), and the first light. |
+| **gpu_scene.hh**, **intern/gpu_scene.cc** | `sdf_program()` → two uniform buffers (shapes: std140, max 96; steps: max 512, each OUTPUT carries the selection state), and the first light. |
 | overlay/ | *stub*: light icons, selection outline. (The grid is in the ray march shader for now.) |
 | **view.hh** | `View`: view + projection matrix, size, camera position. |
 
@@ -143,24 +151,24 @@ One folder per editor type (`space_*`) or operator group.
 | Header | Code | What is in it |
 |---|---|---|
 | **ui.hh** | **intern/ui.cc** | `init`, `begin_frame/end_frame`, `header_height()`, `wants_mouse()`, `popup_open()`, cursor. |
-| **widgets.hh** | **intern/widgets.cc** | `begin_header/begin_region`, labels, `button`, `toggle`, `begin_menu/menu_item`, `begin_tree/tree_item`, `item_clicked/item_double_clicked`, `begin_context_menu`, `rename_field`, `drag_source/drop_target`, `empty_space`, `panel`, `begin_column`, `property()` (widget from a description). |
+| **widgets.hh** | **intern/widgets.cc** | `begin_header/begin_region`, labels, `button`, `toggle`, `begin_menu/menu_item`, `begin_tree/tree_item`, `eye_toggle`, `item_clicked/item_double_clicked`, `begin_context_menu`, `rename_field`, `drag_source/drop_target`, `empty_space`, `panel`, `begin_column`, `property()` (widget from a description). |
 | **theme.hh** | **intern/theme.cc** | Colors and sizes. |
 
 ### scene — `src/scene/` (the data, no UI, no OpenGL)
 
 | Header | Code | What is in it |
 |---|---|---|
-| **modifier.hh** | **intern/object_modifier.cc** | `Modifier` (name, show_viewport, show_expanded, data), `BooleanModifier`, `SolidifyModifier`, `RoundModifier`. Code: add/remove/move/duplicate, `boolean_operands`, `uses_object` (loops), `operand_objects`. |
+| **modifier.hh** | **intern/object_modifier.cc** | `Modifier` (name, show_viewport, show_expanded, data), `BooleanModifier`, `SolidifyModifier`, `RoundModifier`. Code: add/remove/move/duplicate, `boolean_operands`, `uses_object` (loops). |
 | **modifier_type.hh** | **intern/modifier_type.cc** | `ModifierType` registry (label, category, settings desc), `register_modifiers()`, `new_modifier()`, `modifier_desc()`. |
 | **modifiers/*.cc** | | One modifier type each: boolean, round, solidify. |
 | **object.hh** | (intern/scene.cc) | `Object`, `Transform` (location, rotation, scale: 3 numbers each), `matrix()`, `SdfShape`, `Light`, `Camera`. |
-| **scene_props.hh** | **intern/scene_props.cc** | Property descriptions of scene data (`transform_desc`), paths (`objects/2/transform`, `objects/2/shape`), `resolve()`, `set_property()`. |
+| **scene_props.hh** | **intern/scene_props.cc** | Property descriptions of scene data (`object_desc`: visible; `transform_desc`), paths (`objects/2`, `objects/2/transform`, `objects/2/shape`), `resolve()`, `set_property()`. |
 | **scene.hh** | **intern/scene.cc** | `Scene`, `Collection` (with id), `Selection`, add/remove/duplicate/rename objects, unique names, add/remove/rename/move collections, `move_object`, `select/deselect/is_selected`. |
 | **document.hh** | **intern/document.cc** | `Document` (scene + file path), `new_document()`. |
 | **shape_type.hh** | **intern/shape_type.cc** | `ShapeType` registry, `register_shapes()`, `link_params()` (gives shape numbers get/set), `new_shape()`. |
-| **sdf_program.hh** | **intern/sdf_program.cc** | `sdf_program(scene)`: visible shapes and their modifiers → `sdf::Program` steps. |
+| **sdf_program.hh** | **intern/sdf_program.cc** | `sdf_program(scene)`: visible shapes and their modifiers → `sdf::Program` steps, one OUTPUT per visible object. `emit_join()`: the one place objects are joined. |
 | **shapes/*.cc** | | One shape type each (18: sphere, box, round box, box frame, ellipsoid, cylinder, cone, round cone, capsule, torus, capped torus, link, hexagonal and triangular prism, octahedron, pyramid, cut sphere, hollow sphere). `shapes/shapes.hh` lists them. |
-| tests/test_scene.cc | | Default document, select, remove, set by path, transform matrix, uneven scale, unique names, collections, every shape. |
+| tests/test_scene.cc | | Default document, select, remove, set by path, transform matrix, uneven scale, unique names, collections, every shape, Booleans (hidden operand, chains, loops, collections). |
 
 ### prefs — `src/prefs/`
 
@@ -172,11 +180,11 @@ One folder per editor type (`space_*`) or operator group.
 
 | File | What is in it |
 |---|---|
-| **sdf.hh**, **intern/sdf.cc** | `Primitive`, `OpCode`, `Instruction`, `Program`, `evaluate()` (the stack calculator), `distance()`. sdf.cc compiles the GLSL file as C++. |
+| **sdf.hh**, **intern/sdf.cc** | `Primitive`, `OpCode`, `Instruction`, `Program`, `evaluate()` (the stack calculator; also for a part of the steps), `distance()`. sdf.cc compiles the GLSL file as C++. |
 | **glsl/sdf_library.glsl** | `smooth_min/max`, `combine()` (union, difference, intersect with blend). One `sd_*` per shape (Inigo Quilez), `sd_primitive()` (the type switch, turns Y-up formulas to Z-up). Shared by CPU and GPU. |
-| raycast.hh | *stub* (step 6): picking. |
+| **raycast.hh**, **intern/raycast.cc** | `raycast_all()`: every object on a ray, nearest first (each object marched on its own). Picking. |
 | mesher.hh | *stub* (step 7). |
-| tests/test_sdf.cc | Sphere, box, empty program, every shape inside/outside, shapes stand on Z. |
+| tests/test_sdf.cc | Sphere, box, empty program, every shape inside/outside, shapes stand on Z, raycast. |
 
 ### props — `src/props/` (property system, like Blender's RNA)
 
@@ -199,7 +207,7 @@ One folder per editor type (`space_*`) or operator group.
 | File | What is in it |
 |---|---|
 | **platform.hh**, **intern/platform.cc** | SDL init, windows, `wait_event/poll_event`, `gl_loader()`, `set_mouse_captured()`, ImGui's SDL backend. |
-| **event.hh**, **intern/event.cc** | Our `Event` (with `mouse_delta`, `dt` for Timer), `Key`, `MouseButton`. SDL event → `Event`. `key_name()`. |
+| **event.hh**, **intern/event.cc** | Our `Event` (with `mouse_delta`, `dt` for Timer), `Key` (letters, Esc, ..., `.` and Numpad `.`), `MouseButton`. SDL event → `Event`. `key_name()`. |
 | intern/sdl_event.hh | Private: `event_from_sdl()`. |
 
 ### base — `src/base/` (small helpers, used by all)

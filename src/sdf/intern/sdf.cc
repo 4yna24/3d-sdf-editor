@@ -35,8 +35,13 @@ static float primitive_distance(const Primitive &prim, base::vec3 p)
       prim.type, local, {v[0], v[1], v[2], v[3]}, {v[4], v[5], v[6], v[7]});
 }
 
-/* The same steps as map() in the ray march shader. Keep the two alike. */
 Hit evaluate(const Program &program, base::vec3 p)
+{
+  return evaluate(program, program.code, p);
+}
+
+/* The same steps as map() in the ray march shader. Keep the two alike. */
+Hit evaluate(const Program &program, std::span<const Instruction> code, base::vec3 p)
 {
   struct Entry {
     float d;
@@ -45,7 +50,7 @@ Hit evaluate(const Program &program, base::vec3 p)
   Entry stack[MAX_STACK];
   int top = 0;
   Hit hit;
-  for (const Instruction &in : program.code) {
+  for (const Instruction &in : code) {
     switch (in.op) {
       case OP_PRIM: {
         if (top == MAX_STACK || in.index < 0 || in.index >= int(program.prims.size())) {

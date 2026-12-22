@@ -25,7 +25,7 @@ void register_boolean(ModifierTypes &types)
   s.add_member(&BooleanModifier::object, "object", "Object", Type::Pointer)
       .set_pointer_type("OBJECT")
       .set_visible(is_object)
-      .set_tooltip("Used objects are not drawn on their own any more: they only shape this one");
+      .set_tooltip("The object, with its own modifiers. Hide it to see only the result");
   s.add_member(&BooleanModifier::collection, "collection", "Collection", Type::Pointer)
       .set_pointer_type("COLLECTION")
       .set_visible([is_object](const void *data) { return !is_object(data); })

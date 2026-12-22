@@ -2,7 +2,7 @@
 
 The layout follows Blender 2.8+. The names are Blender's too, so Blender's manual helps.
 
-**Status:** areas, edges, type button, top bar menus work. The editors are empty boxes.
+**Status:** areas, edges, type button, top bar menus, Outliner, Properties, viewport navigation and click to select work.
 **Code:** layout in `src/wm/` ([screen.hh](../src/wm/screen.hh)), editors in `src/editors/space_*/`,
 widgets in `src/ui/`. How it is coded: [code-structure.md](code-structure.md).
 
@@ -63,9 +63,11 @@ The layout is our own code. ImGui only draws inside areas. ImGui docking is not 
   submenu opens it. New objects go into the active collection, at the origin, and become selected. **Works.**
 - X / Delete deletes the selection, Shift+D duplicates it. **Works.**
 - Shift+A: the Add menu at the mouse.
-- Left click selects, Shift+click adds, empty space clears.
-- Middle mouse orbits, Shift+middle pans, wheel zooms, numpad views, numpad `.` frames.
-- Draws grid, axes, light icons, selection outline.
+- Left click selects, Shift+click adds (on the active object: removes), empty space clears.
+  Click again at the same place: the object behind. **Works.**
+- Middle mouse orbits, Shift+middle pans, wheel zooms, Numpad `.` (or `.`) frames. **Works.**
+  Numpad views later. Details: [rendering.md](rendering.md), "Viewport camera".
+- Draws grid and axes, selected objects tinted orange. Later: light icons, selection outline.
 - Later: G/R/S and gizmos, as one modal operator = one undo step.
 
 ### Outliner — `editors/space_outliner/`
@@ -88,7 +90,9 @@ The layout is our own code. ImGui only draws inside areas. ImGui docking is not 
 - Drag and drop: an object or collection onto a collection moves it in; onto an object, into that
   object's collection; onto empty space, into the Scene Collection. A selected object drags the
   whole selection. A collection cannot go into itself. **Works.**
-- Eye icon hides. (Later.)
+- Eye icon at the end of each object row hides it in the viewport (closed eye = hidden).
+  It runs `props.set` on `objects/<id>/visible`, so Ctrl+Z will undo it. A Boolean modifier still
+  uses a hidden object, as in Blender. **Works.** Later: an eye on collections.
 
 ### Properties — `editors/space_properties/`
 
@@ -128,6 +132,31 @@ The `v` menu (`OBJECT_MT_modifier_extra`): Duplicate, Move to First, Move to Las
 | **Edit** | Undo, Redo, Preferences... |
 
 Items that cannot run yet are greyed out. Workspace tabs are drawn but do nothing yet.
+
+## Simple workspace (later, for new users)
+
+The Layout workspace copies Blender on purpose: Blender users know it. New users get a second
+workspace tab, "Simple", on the same scene.
+
+```
+┌──────────────────────────────────────┬──────────────────────┐
+│                                      │ Layers               │
+│          3D Viewport                 │ (o) Cylinder  Add    │
+│      (the same editor)               │ (o) Cylinder  Sub ▾  │
+│                                      │ (o) Torus     Add    │
+│                                      ├──────────────────────┤
+│                                      │ Shape: size, color,  │
+│                                      │ blend, round         │
+└──────────────────────────────────────┴──────────────────────┘
+```
+
+- **Viewport: the same editor.** Orbit, pan, click to select are already simple. No copy.
+- **Layers: one new editor** (`space_layers/`). Outliner and Boolean in one: an ordered list,
+  each row = eye, name, join mode (Add / Subtract / Intersect), drag to reorder.
+  Joining is not a modifier here; see [scene.md](scene.md), "A simpler Boolean".
+- **Shape: the Properties editor with fewer tabs**, or a small panel. Not a "simple modifiers"
+  editor: Round and Solidify become plain sliders.
+- Needs: workspace tabs that switch (`space_topbar.cc`), a manual order in groups.
 
 ## Preferences — `editors/space_preferences/`, `prefs/`
 

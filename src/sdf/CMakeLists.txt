@@ -2,6 +2,7 @@
 sdfe_add_module(sdf
   SOURCES
     intern/sdf.cc
+    intern/raycast.cc
   USES
     base
 )

@@ -24,7 +24,7 @@ static bool active_is_shape(const Context &ctx)
 static Result modifier_changed(Context &ctx)
 {
   ctx.doc.modified = true;
-  /* All objects: a Boolean can hide or show other objects (its operands). */
+  /* All objects: other objects that use this one through a Boolean change too. */
   ctx.notify({Category::Object, Action::Changed});
   return Result::Finished;
 }

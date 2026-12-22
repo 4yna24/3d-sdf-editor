@@ -276,7 +276,16 @@ struct TwoShapes {
   }
 };
 
-TEST_CASE("Boolean modifier: the cutter is drawn only through it")
+static int outputs(const sdf::Program &prog)
+{
+  int n = 0;
+  for (const sdf::Instruction &in : prog.code) {
+    n += in.op == sdf::OP_OUTPUT;
+  }
+  return n;
+}
+
+TEST_CASE("Boolean modifier: as in Blender, the other object stays drawn until hidden")
 {
   TwoShapes t;
   REQUIRE(scene::add_modifier(t.s, t.sphere, "BOOLEAN"));
@@ -284,27 +293,51 @@ TEST_CASE("Boolean modifier: the cutter is drawn only through it")
   CHECK(scene::sdf_program(t.s).prims.size() == 2);
 
   CHECK(t.set(t.sphere, 0, "object", int(t.box)) == t.sphere);
+  /* Both objects are drawn: the sphere (with a copy of the box) and the box itself. */
+  CHECK(outputs(scene::sdf_program(t.s)) == 2);
+  CHECK(sdf::distance(scene::sdf_program(t.s), {1.5f, 0, 0}) < 0.0f); /* the box itself */
+
+  /* Hide the box with the eye: only the result is left, and the box is still used. */
+  CHECK(scene::set_property(t.s, scene::object_path(t.box) + "/visible", false) == t.box);
   const sdf::Program prog = scene::sdf_program(t.s);
-  CHECK(scene::operand_objects(t.s).contains(t.box));
-  /* One drawn object (the sphere), made of two shapes. */
-  int outputs = 0;
-  for (const sdf::Instruction &in : prog.code) {
-    outputs += in.op == sdf::OP_OUTPUT;
-  }
-  CHECK(outputs == 1);
+  CHECK(outputs(prog) == 1);
   /* Difference (the default): the box (x 0..2) cuts the sphere's right half away. */
   CHECK(sdf::distance(prog, {-0.5f, 0, 0}) < 0.0f);
   CHECK(sdf::distance(prog, {0.5f, 0, 0}) > 0.0f);
-  CHECK(sdf::distance(prog, {1.5f, 0, 0}) > 0.0f); /* the box itself is not drawn */
+  CHECK(sdf::distance(prog, {1.5f, 0, 0}) > 0.0f);
 
-  /* Union through the enum. */
+  /* Union through the enum: the hidden box is copied into the sphere. */
   CHECK(t.set(t.sphere, 0, "operation", int(scene::BooleanModifier::UNION)) == t.sphere);
   CHECK(sdf::distance(scene::sdf_program(t.s), {1.5f, 0, 0}) < 0.0f);
 
   /* Switched off: as if it was not there. */
   scene::set_property(t.s, scene::modifier_path(t.sphere, 0) + "/show_viewport", false);
-  CHECK(scene::operand_objects(t.s).empty());
-  CHECK(scene::sdf_program(t.s).prims.size() == 2);
+  CHECK(sdf::distance(scene::sdf_program(t.s), {1.5f, 0, 0}) > 0.0f);
+}
+
+TEST_CASE("Boolean modifier: a chain copies the whole result (C uses B, B uses A)")
+{
+  TwoShapes t; /* A = box at x 0..2, B = sphere at the origin */
+  scene::Object &c = scene::add_object(t.s, "Cone", scene::new_shape("sphere"));
+  c.transform.location = {0.0f, 5.0f, 0.0f};
+  const scene::ObjectId cone = c.id;
+
+  REQUIRE(scene::add_modifier(t.s, t.sphere, "BOOLEAN"));
+  t.set(t.sphere, 0, "operation", int(scene::BooleanModifier::UNION));
+  t.set(t.sphere, 0, "object", int(t.box));
+  REQUIRE(scene::add_modifier(t.s, cone, "BOOLEAN"));
+  t.set(cone, 0, "operation", int(scene::BooleanModifier::UNION));
+  CHECK(t.set(cone, 0, "object", int(t.sphere)) == cone);
+
+  /* Hide A and B: C alone shows all three. */
+  scene::set_property(t.s, scene::object_path(t.box) + "/visible", false);
+  scene::set_property(t.s, scene::object_path(t.sphere) + "/visible", false);
+  const sdf::Program prog = scene::sdf_program(t.s);
+  CHECK(outputs(prog) == 1);
+  CHECK(sdf::distance(prog, {0, 5, 0}) < 0.0f);    /* C */
+  CHECK(sdf::distance(prog, {-0.5f, 0, 0}) < 0.0f); /* B, through C */
+  CHECK(sdf::distance(prog, {1.5f, 0, 0}) < 0.0f);  /* A, through B, through C */
+  CHECK(sdf::evaluate(prog, {1.5f, 0, 0}).object_id == cone);
 }
 
 TEST_CASE("Boolean modifier: no loops, no dangling objects")
@@ -341,12 +374,15 @@ TEST_CASE("Boolean modifier with a collection")
   CHECK(scene::boolean_operands(t.s, t.sphere, std::get<scene::BooleanModifier>(
                                                    scene::find_object(t.s, t.sphere)->modifiers[0].data))
             .size() == 2);
-  /* Both boxes cut (x 0.2..2.2 and -2.2..-0.2): only a slice around x = 0 is left. */
+  CHECK(outputs(scene::sdf_program(t.s)) == 3); /* the boxes stay drawn too, as in Blender */
+
+  /* Hide the boxes. Both still cut (x 0.2..2.2 and -2.2..-0.2): a slice around x = 0 is left. */
+  scene::find_object(t.s, t.box)->visible = false;
+  scene::find_object(t.s, box2)->visible = false;
   const sdf::Program prog = scene::sdf_program(t.s);
   CHECK(sdf::distance(prog, {0, 0, 0.5f}) < 0.0f);
   CHECK(sdf::distance(prog, {0.5f, 0, 0}) > 0.0f);
   CHECK(sdf::distance(prog, {-0.5f, 0, 0}) > 0.0f);
-  CHECK(scene::operand_objects(t.s).contains(box2));
 }
 
 TEST_CASE("Modifier stack: names, order, copy")

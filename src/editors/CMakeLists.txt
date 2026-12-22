@@ -6,6 +6,8 @@ sdfe_add_module(editors
     space_view3d/space_view3d.cc
     space_view3d/camera.cc
     space_view3d/view3d_fly.cc
+    space_view3d/view3d_navigate.cc
+    space_view3d/view3d_select.cc
     space_outliner/space_outliner.cc
     space_outliner/outliner_ops.cc
     space_properties/space_properties.cc

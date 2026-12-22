@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "sdf/raycast.hh"
 #include "sdf/sdf.hh"
 
 TEST_CASE("Sphere distance")
@@ -177,4 +178,25 @@ TEST_CASE("Round and shell")
   prog.code[1] = {sdf::OP_SHELL, 0, 0.1f};
   CHECK(sdf::distance(prog, {0, 0, 0}) == doctest::Approx(0.9f)); /* hollow inside */
   CHECK(sdf::distance(prog, {1, 0, 0}) == doctest::Approx(-0.1f));
+}
+
+TEST_CASE("Raycast finds every object on the ray, nearest first")
+{
+  /* Two unit spheres on the X axis, at x = 3 (object 1) and x = 6 (object 2). */
+  sdf::Program prog;
+  for (const float x : {6.0f, 3.0f}) {
+    sdf::Primitive s;
+    s.params[0] = 1.0f;
+    s.object_id = x > 4.0f ? 2 : 1;
+    s.inverse_transform = glm::translate(base::mat4(1.0f), {-x, 0.0f, 0.0f});
+    prog.add_shape(s);
+  }
+  const std::vector<sdf::RayHit> hits = sdf::raycast_all(prog, {0, 0, 0}, {1, 0, 0});
+  REQUIRE(hits.size() == 2);
+  CHECK(hits[0].object_id == 1);
+  CHECK(hits[0].distance == doctest::Approx(2.0f).epsilon(0.01));
+  CHECK(hits[1].object_id == 2);
+  CHECK(hits[1].distance == doctest::Approx(5.0f).epsilon(0.01));
+
+  CHECK(sdf::raycast_all(prog, {0, 0, 0}, {0, 1, 0}).empty());
 }

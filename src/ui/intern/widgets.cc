@@ -138,7 +138,9 @@ void end_menu()
 }
 
 /* Rows fill the whole width, as in Blender, so they are easy to click. */
-static constexpr ImGuiTreeNodeFlags TREE_FLAGS = ImGuiTreeNodeFlags_SpanAvailWidth;
+/* AllowOverlap: a widget at the row's end (the eye) gets its own clicks. */
+static constexpr ImGuiTreeNodeFlags TREE_FLAGS = ImGuiTreeNodeFlags_SpanAvailWidth |
+                                                 ImGuiTreeNodeFlags_AllowOverlap;
 
 /* The id is passed to ImGui as the node's id (the "pointer id" overload). Wrapping the call in
  * PushID/PopID would be wrong: an open node pushes its own id, and PopID would remove that. */
@@ -171,6 +173,36 @@ bool tree_item(const std::string &label, int id, bool selected)
   }
   ImGui::TreeNodeEx(tree_id(id), flags, "%s", label.c_str());
   return item_clicked();
+}
+
+bool eye_toggle(int id, bool open)
+{
+  const float size = ImGui::GetTextLineHeight();
+  ImGui::SameLine();
+  align_right(size);
+  ImGui::PushID(id);
+  const bool clicked = ImGui::InvisibleButton("##eye", {size, size});
+  ImGui::PopID();
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Show / hide in the viewport");
+  }
+
+  /* An eye drawn with lines: open = outline + pupil, closed = a lid curve, dimmed. */
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  const ImVec2 min = ImGui::GetItemRectMin();
+  const ImVec2 c{min.x + size * 0.5f, min.y + size * 0.5f};
+  const float r = size * 0.4f;
+  const ImU32 color = ImGui::GetColorU32(open ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+  if (open) {
+    draw->AddEllipse(c, {r, r * 0.55f}, color, 0.0f, 0, 1.2f);
+    draw->AddCircleFilled(c, r * 0.28f, color);
+  }
+  else {
+    /* An arc below a point above the eye: from 45° to 135°, the lower part of a circle. */
+    draw->PathArcTo({c.x, c.y - r * 0.9f}, r * 1.1f, 0.785f, 2.356f);
+    draw->PathStroke(color, 0, 1.2f);
+  }
+  return clicked;
 }
 
 static bool mouse_was_dragged()

@@ -25,6 +25,19 @@ const props::StructDesc &transform_desc()
   return desc;
 }
 
+const props::StructDesc &object_desc()
+{
+  static const props::StructDesc desc = [] {
+    props::StructDesc d;
+    /* Hidden objects are not drawn and cannot be clicked, but a Boolean still uses them,
+     * as Blender's eye icon (hide in viewport) does. */
+    d.add_member(&Object::visible, "visible", "Visible", props::Type::Bool)
+        .set_tooltip("Show in the viewport. A Boolean modifier uses the object either way");
+    return d;
+  }();
+  return desc;
+}
+
 std::string object_path(ObjectId id)
 {
   return "objects/" + std::to_string(id);
@@ -81,6 +94,9 @@ props::Ref resolve(Scene &scene, std::string_view path)
   Object *ob = resolve_object(scene, path, rest);
   if (!ob) {
     return {};
+  }
+  if (rest.empty()) {
+    return {&object_desc(), ob};
   }
   if (rest == "transform") {
     /* Always the same list, and the values are named fields of Transform. */

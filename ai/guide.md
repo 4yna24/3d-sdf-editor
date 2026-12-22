@@ -28,6 +28,7 @@ Roadmap steps 1 and 2 are done.
 - The app sleeps when nothing happens.
 
 - Outliner: the scene tree, sorted by name (collections first). Click selects, Shift+click adds.
+  The eye at the end of a row hides the object in the viewport (a Boolean still uses it).
   Click a collection: new objects go there. Double click renames (Enter / click away keeps,
   Esc cancels; a taken name gets ".001"). Right click: Copy, Paste (greyed out, not written yet),
   Duplicate, Delete, Select, Deselect, Rename; on a collection: New Collection, Rename, Delete;
@@ -37,15 +38,20 @@ Roadmap steps 1 and 2 are done.
   Other tabs are placeholders. Tabs depend on the object type (Shape, Light, Camera).
 
 - 3D Viewport: ray marched shapes, lit by the first Light, ground grid with X/Y axes.
-  Editing in Properties updates it live. Add menu: SDF ▸ 18 shapes (Inigo Quilez's formulas),
+  Editing in Properties updates it live. Selected objects are tinted orange (active: lighter).
+- Viewport mouse, as in Blender: middle drag orbits around the pivot, Shift+middle drag pans
+  (up/down/left/right only), wheel zooms toward the pivot, Numpad . (or .) frames the selection
+  and makes it the pivot. Left click selects; click again at the same place for the object
+  behind it. Shift+click adds (on the active one: removes). Click on nothing clears. Add menu: SDF ▸ 18 shapes (Inigo Quilez's formulas),
   Light ▸ Point, Sun. X / Delete deletes, Shift+D duplicates (viewport and Outliner).
 
 - Properties → Modifiers tab (SDF shapes): **Add Modifier** opens a panel with one column per
   category. Boolean (Intersect / Union / Difference with an Object or a Collection, **Blend** for a
   smooth joint), Round, Solidify. Each modifier is a panel: open/close, show in viewport, name,
   `v` menu (Duplicate, Move to First / Last / Up / Down), `X` deletes. The stack runs top to bottom.
-  Objects used by a Boolean are drawn only through it. View → Fly Navigation: WASD + mouse, Q/E down/up,
-  wheel = speed, Esc or click stops.
+  As in Blender, the other object of a Boolean stays drawn: hide it with the eye. Hidden or not,
+  its whole result (with its own modifiers) is used, so B ∪ A, then C ∪ B gives C all three.
+  View → Fly Navigation: WASD + mouse, Q/E down/up, wheel = speed, Esc or click stops.
 
 ## Only 3 files matter right now
 
@@ -61,7 +67,8 @@ Most files are tiny stubs. To understand the program, read these three:
 Then one example of each pattern:
 
 - An editor: [src/editors/space_view3d/space_view3d.cc](../src/editors/space_view3d/space_view3d.cc)
-- An operator that follows the mouse: [src/editors/screen/screen_ops.cc](../src/editors/screen/screen_ops.cc)
+- An operator that follows the mouse: [src/editors/screen/screen_ops.cc](../src/editors/screen/screen_ops.cc),
+  [view3d_navigate.cc](../src/editors/space_view3d/view3d_navigate.cc) (orbit, pan)
 - A simple operator and hotkeys: [src/editors/file/file_ops.cc](../src/editors/file/file_ops.cc)
 
 Skip `draw/`, `gpu/`, `io/` for now. They are empty until later steps.
@@ -94,7 +101,7 @@ List the stubs of a step: `grep -rn "TODO(roadmap 3" src`
 | Do | Where |
 |---|---|
 | `ui::property()`: float and vec3 done; bool, int, color, enum next | [src/ui/widgets.hh](../src/ui/widgets.hh) |
-| ~~Tree, click to select, double click to rename, right click menus, drag and drop~~ (done). Next: eye icon | [src/editors/space_outliner/](../src/editors/space_outliner/) |
+| ~~Tree, click to select, double click to rename, right click menus, drag and drop, eye icon~~ (done). Next: eye on collections | [src/editors/space_outliner/](../src/editors/space_outliner/) |
 | ~~Tab column, Object tab, Shape tab~~ (done). Fill Light, Material | [src/editors/space_properties/](../src/editors/space_properties/) |
 
 ### Later steps
@@ -102,8 +109,9 @@ List the stubs of a step: `grep -rn "TODO(roadmap 3" src`
 | Step | Where |
 |---|---|
 | — | ~~Modifiers: Boolean, Round, Solidify~~ (done). Next: deform modifiers (Mirror, Array, Twist, Bend) need a point stack in the program | `scene/modifiers/`, `scene/intern/sdf_program.cc`, `sdf/` |
-| 5. ~~Viewport drawing, fly camera~~ (done). Still: orbit camera, selection outline, shadows | `draw/engines/raymarch/`, `editors/space_view3d/` |
-| 6. Click to select | `sdf/raycast.hh`, `view3d.select` in the View3D keymap |
+| — | A simpler Boolean and a "Simple" workspace for new users. Plan: [scene.md](scene.md), "A simpler Boolean"; [ui.md](ui.md), "Simple workspace" | `scene/intern/sdf_program.cc` (`emit_join`), a new `space_layers/` |
+| 5. ~~Viewport drawing, fly camera, orbit / pan / zoom / frame~~ (done). Still: selection outline (a tint now), exact bounds for framing, numpad views, shadows | `draw/engines/raymarch/`, `editors/space_view3d/` |
+| 6. ~~Click to select, click again for the one behind~~ (done). Still: lights (by their icon) | `sdf/raycast.hh`, `editors/space_view3d/view3d_select.cc` |
 | 7. Mesh mode | `sdf/mesher.hh`, `base/thread_pool.hh`, `wm/jobs.hh`, `draw/engines/mesh/` |
 | 8. Preferences | `prefs/intern/prefs.cc`, `space_preferences/`, a second window |
 | 9. Save, load, export | `io/`, `editors/file/file_ops.cc` |

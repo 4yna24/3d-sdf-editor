@@ -4,6 +4,7 @@
  * See ai/rendering.md, "The SDF program". */
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "base/math.hh"
@@ -87,6 +88,9 @@ struct Hit {
 
 /** Run the program at `p` (world space). */
 Hit evaluate(const Program &program, base::vec3 p);
+/** Run only some of the steps (whole objects, each ending with OUTPUT). Picking uses it to
+ * measure one object at a time. */
+Hit evaluate(const Program &program, std::span<const Instruction> code, base::vec3 p);
 
 /** Distance from `p` (world space) to the nearest surface of the program. */
 float distance(const Program &program, base::vec3 p);

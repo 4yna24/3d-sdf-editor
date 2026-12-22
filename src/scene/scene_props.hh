@@ -3,8 +3,8 @@
 /* The property descriptions of scene data, and paths to reach them.
  * Blender's equivalent is RNA (rna_object.cc, ...). See ai/scene.md, "Property descriptions".
  *
- * A path names one struct:          "objects/2/transform", "objects/2/modifiers/0/settings"
- * plus a property id names a value: "objects/2/transform/location"
+ * A path names one struct:          "objects/2", "objects/2/transform", "objects/2/modifiers/0/settings"
+ * plus a property id names a value: "objects/2/visible", "objects/2/transform/location"
  *
  * Read through resolve() + desc.get. Write only through set_property(): it clamps the value
  * and bumps the version numbers, so the viewport knows what to update. */
@@ -19,6 +19,8 @@ namespace scene {
 
 /** location, rotation (Unit::Angle, stored in radians), scale. */
 const props::StructDesc &transform_desc();
+/** The object's own values, at "objects/<id>": visible (the Outliner's eye). */
+const props::StructDesc &object_desc();
 
 /** "objects/2" */
 std::string object_path(ObjectId id);

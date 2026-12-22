@@ -21,7 +21,8 @@ namespace editors::view3d {
  * came (the scene or selection changed), the camera moved, or the area was resized. Otherwise
  * the old image is shown again and the GPU does no work.
  *
- * TODO(roadmap 6): "view3d.select" in the View3D keymap (left click → sdf::raycast). */
+ * Mouse and keys are operators in the "View3D" keymap: view3d_navigate.cc (orbit, pan, zoom,
+ * frame), view3d_select.cc (click to select), view3d_fly.cc (fly mode). */
 class View3DEditor : public wm::Editor {
  public:
   ViewportCamera camera;
@@ -161,9 +162,11 @@ void register_type()
   });
 
   register_fly_operator();
+  register_navigate_operators();
+  register_select_operator();
 
-  /* Items are operator ids, so a hotkey added to the "View3D" keymap later shows up here too. */
-  wm::register_menu({"VIEW3D_MT_view", "View", {"view3d.fly"}});
+  /* Items are operator ids, so a hotkey in the "View3D" keymap shows up here too. */
+  wm::register_menu({"VIEW3D_MT_view", "View", {"view3d.view_selected", "-", "view3d.fly"}});
   register_add_menus();
 }
 

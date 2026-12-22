@@ -6,6 +6,7 @@
 
 #include "editors/space_outliner/outliner_intern.hh"
 #include "scene/scene.hh"
+#include "scene/scene_props.hh"
 #include "ui/widgets.hh"
 #include "wm/editor.hh"
 #include "wm/menu.hh"
@@ -23,9 +24,11 @@ namespace editors::outliner {
  *   right click      a menu (registered, see register_type(); add items there).
  *   drag and drop    an object or collection onto a collection moves it in. Onto an object:
  *                    into that object's collection. Onto empty space: into the Scene Collection.
+ *   eye icon         hide / show in the viewport ("props.set" on objects/<id>/visible).
+ *                    A Boolean modifier still uses a hidden object.
  *
  * Rows are sorted by name (collections first), so there is no "drop between rows".
- * TODO(later): eye icon hides. */
+ * TODO(later): an eye on collections too. */
 
 static constexpr const char *DRAG_OBJECT = "OUTLINER_OBJECT";
 static constexpr const char *DRAG_COLLECTION = "OUTLINER_COLLECTION";
@@ -284,6 +287,13 @@ class OutlinerEditor : public wm::Editor {
     ui::drag_source(DRAG_OBJECT, id, ob.name);
     handle_drop(ctx, ui::drop_target({DRAG_OBJECT, DRAG_COLLECTION}), holder);
     context_menu(ctx, "OUTLINER_MT_object", id);
+
+    if (ui::eye_toggle(id, ob.visible)) {
+      props::Values args;
+      args.set("path", scene::object_path(ob.id) + "/visible");
+      args.set("value", !ob.visible);
+      ctx.wm.run_operator("props.set", std::move(args));
+    }
   }
 };
 

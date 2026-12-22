@@ -15,8 +15,9 @@ using ObjectId = base::Id;
 using ModifierTypeId = std::string; /* "BOOLEAN": the id of a registered ModifierType. */
 
 /** Join this object with other ones. Like Blender's Boolean modifier, plus `blend` for a smooth
- * joint (easy with SDFs). The other objects are not drawn on their own any more: they only shape
- * this one (Blender users hide the cutter by hand; here it happens by itself). */
+ * joint (easy with SDFs). The other object stays drawn, as in Blender: hide it to see only the
+ * result. A hidden object is still used. The other object's result is used (with its own
+ * modifiers), so a chain B uses A, C uses B gives C both. */
 struct BooleanModifier {
   /* Blender's order. */
   enum Operation : int { INTERSECT = 0, UNION = 1, DIFFERENCE = 2 };

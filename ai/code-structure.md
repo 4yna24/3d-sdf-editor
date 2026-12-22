@@ -134,7 +134,7 @@ In `WindowManager::handle_event()`. The first one that uses the event stops it.
 3. an area edge                  → starts "screen.area_move"
 4. the area under the mouse:
      a. a widget (ui)
-     b. the editor's keymap      View3D: middle mouse → "view3d.orbit" (later)
+     b. the editor's keymap      View3D: middle mouse → "view3d.orbit"
      c. editor->handle_event()
 5. the "Window" keymap           Ctrl+Z, Ctrl+Q, Ctrl+S
 ```

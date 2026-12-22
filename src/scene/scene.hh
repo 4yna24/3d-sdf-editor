@@ -132,9 +132,6 @@ std::vector<ObjectId> boolean_operands(const Scene &scene, ObjectId owner, const
 /** True when drawing `from` needs `target`, through Boolean modifiers at any depth.
  * uses_object(a, a) is true only when a's modifiers make a loop. */
 bool uses_object(const Scene &scene, ObjectId from, ObjectId target);
-/** Objects used by a Boolean modifier (switched on) of a visible object. They are not drawn on
- * their own: they only shape that object. */
-std::set<ObjectId> operand_objects(const Scene &scene);
 
 /* ------------------------------------------------------------------------------------------ */
 /* Selection. Does not change scene.version. */

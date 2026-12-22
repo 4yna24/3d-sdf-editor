@@ -30,11 +30,11 @@ Each step ends with a working program. Stubs for a step: `grep -rn "TODO(roadmap
 | 2 | `wm`: main loop, event order, area tree, drag edges, editor type button, File → Quit | done |
 | 3 | `props` paths, `scene` functions, operators, undo | **next** |
 | 4 | Outliner and Properties: add, delete, select, rename, edit values | |
-| 5 | Viewport: ray march engine on the GPU, fly camera | done (orbit camera later) |
-| 6 | Click to select (picking) | |
+| 5 | Viewport: ray march engine on the GPU, fly camera, orbit / pan / zoom | done |
+| 6 | Click to select (picking) | done |
 | 7 | Mesh mode (mesher in background jobs) | |
 | 8 | Edit → Preferences (second window) | |
 | 9 | Save/load, export | |
-| later | Workspaces, G/R/S, gizmos, smooth union/subtract, more shapes, materials, status bar, scripting | |
+| later | Workspaces, a "Simple" workspace with a simpler Boolean ([ui.md](ui.md)), G/R/S, gizmos, more shapes, materials, status bar, scripting | |
 
 What to do in each step, file by file: [guide.md](guide.md), "What to build next".

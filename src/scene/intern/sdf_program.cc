@@ -80,7 +80,7 @@ class Compiler {
         continue;
       }
       if (const auto *b = std::get_if<BooleanModifier>(&m.data)) {
-        emit_boolean(*ob, *b);
+        emit_join(boolean_operands(scene_, ob->id, *b), boolean_op(*b), b->blend);
       }
       else if (const auto *s = std::get_if<SolidifyModifier>(&m.data)) {
         emit(sdf::OP_SHELL, 0, s->thickness * 0.5f);
@@ -94,11 +94,23 @@ class Compiler {
     return true;
   }
 
-  void emit_boolean(const Object &owner, const BooleanModifier &b)
+  static sdf::OpCode boolean_op(const BooleanModifier &b)
+  {
+    return b.operation == BooleanModifier::UNION       ? sdf::OP_UNION
+           : b.operation == BooleanModifier::INTERSECT ? sdf::OP_INTERSECT
+                                                       : sdf::OP_SUBTRACT;
+  }
+
+  /* Join the shape on top of the stack with `operands`, each with its own modifiers: the
+   * object's *result* is used, so a Boolean on B that uses A copies A into B, and C using B
+   * gets A too. Hidden operands are used as well (Blender does the same).
+   * The one place that joins objects: the Boolean modifier calls it, and so will a simpler way
+   * to join later (see ai/scene.md, "A simpler Boolean"). */
+  void emit_join(const std::vector<ObjectId> &operands, sdf::OpCode op, float blend)
   {
     /* All operands first, joined (sharp) into one, as Blender joins a collection operand. */
     int count = 0;
-    for (const ObjectId operand : boolean_operands(scene_, owner.id, b)) {
+    for (const ObjectId operand : operands) {
       if (emit_object(operand)) {
         if (count > 0) {
           emit(sdf::OP_UNION, 0, 0.0f);
@@ -109,10 +121,7 @@ class Compiler {
     if (count == 0) {
       return; /* No object chosen yet: the modifier does nothing, as in Blender. */
     }
-    const sdf::OpCode op = b.operation == BooleanModifier::UNION       ? sdf::OP_UNION
-                           : b.operation == BooleanModifier::INTERSECT ? sdf::OP_INTERSECT
-                                                                       : sdf::OP_SUBTRACT;
-    emit(op, 0, b.blend);
+    emit(op, 0, blend);
   }
 
   static sdf::Primitive primitive(const Object &ob, const SdfShape &shape, const ShapeType &type)
@@ -137,10 +146,10 @@ sdf::Program sdf_program(const Scene &scene)
 {
   sdf::Program program;
   Compiler compiler(scene, program);
-  /* Objects used by a Boolean are drawn only through it. */
-  const std::set<ObjectId> operands = operand_objects(scene);
+  /* An object used by a Boolean is still drawn on its own, as in Blender: hide it (the eye in
+   * the Outliner) to see only the result. */
   for (const auto &[id, ob] : scene.objects) {
-    if (ob.visible && !operands.contains(id)) {
+    if (ob.visible) {
       compiler.add_root(ob);
     }
   }

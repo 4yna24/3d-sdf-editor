@@ -10,12 +10,44 @@ void ViewportCamera::look_at(base::vec3 target)
   const base::vec3 d = glm::normalize(target - position);
   yaw = std::atan2(d.y, d.x);
   pitch = glm::clamp(std::asin(d.z), -PITCH_LIMIT, PITCH_LIMIT);
+  distance = glm::length(target - position);
 }
 
 void ViewportCamera::turn(float yaw_delta, float pitch_delta)
 {
   yaw += yaw_delta;
   pitch = glm::clamp(pitch + pitch_delta, -PITCH_LIMIT, PITCH_LIMIT);
+}
+
+void ViewportCamera::orbit(float yaw_delta, float pitch_delta)
+{
+  const base::vec3 p = pivot();
+  turn(yaw_delta, pitch_delta);
+  position = p - forward() * distance;
+}
+
+void ViewportCamera::pan(float right_amount, float up_amount)
+{
+  position += right() * right_amount + up() * up_amount;
+}
+
+void ViewportCamera::zoom(float factor)
+{
+  const base::vec3 p = pivot();
+  distance = glm::clamp(distance * factor, 0.01f, 10000.0f);
+  position = p - forward() * distance;
+}
+
+void ViewportCamera::frame(base::vec3 center, float radius)
+{
+  /* The sphere touches the top and bottom of the view; a little more room looks better. */
+  distance = 1.2f * radius / std::sin(glm::radians(fov_degrees) * 0.5f);
+  position = center - forward() * distance;
+}
+
+base::vec3 ViewportCamera::pivot() const
+{
+  return position + forward() * distance;
 }
 
 base::vec3 ViewportCamera::forward() const
@@ -26,6 +58,11 @@ base::vec3 ViewportCamera::forward() const
 base::vec3 ViewportCamera::right() const
 {
   return glm::normalize(glm::cross(forward(), UP));
+}
+
+base::vec3 ViewportCamera::up() const
+{
+  return glm::cross(right(), forward());
 }
 
 base::mat4 ViewportCamera::view_matrix() const
@@ -43,7 +80,8 @@ base::json ViewportCamera::save() const
   return {{"position", {position.x, position.y, position.z}},
           {"yaw", yaw},
           {"pitch", pitch},
-          {"fov", fov_degrees}};
+          {"fov", fov_degrees},
+          {"distance", distance}};
 }
 
 void ViewportCamera::load(const base::json &state)
@@ -54,6 +92,7 @@ void ViewportCamera::load(const base::json &state)
   yaw = state.value("yaw", yaw);
   pitch = state.value("pitch", pitch);
   fov_degrees = state.value("fov", fov_degrees);
+  distance = state.value("distance", distance);
 }
 
 }  // namespace editors::view3d

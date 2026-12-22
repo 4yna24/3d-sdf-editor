@@ -16,6 +16,8 @@ static Key key_from_sdl(SDL_Keycode key)
     case SDLK_TAB: return Key::Tab;
     case SDLK_BACKSPACE: return Key::Backspace;
     case SDLK_DELETE: return Key::Delete;
+    case SDLK_PERIOD: return Key::Period;
+    case SDLK_KP_PERIOD: return Key::NumpadPeriod;
     default: return Key::Unknown;
   }
 }
@@ -93,6 +95,8 @@ const char *key_name(Key key)
     case Key::Tab: return "Tab";
     case Key::Backspace: return "Backspace";
     case Key::Delete: return "Delete";
+    case Key::Period: return ".";
+    case Key::NumpadPeriod: return "Numpad .";
     default: return "?";
   }
 }

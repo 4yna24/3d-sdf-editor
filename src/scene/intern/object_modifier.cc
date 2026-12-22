@@ -132,7 +132,9 @@ std::vector<ObjectId> boolean_operands(const Scene &scene, ObjectId owner, const
   return out;
 }
 
-/* Every object `from` uses directly (its switched-on Boolean modifiers). */
+/* Every object `from` uses directly (its switched-on Boolean modifiers).
+ * A new way to join objects (a simpler Boolean, see ai/scene.md) adds its operands here too,
+ * so loop checks keep working. */
 static std::vector<ObjectId> direct_uses(const Scene &scene, const Object &from)
 {
   std::vector<ObjectId> out;
@@ -169,19 +171,6 @@ bool uses_object(const Scene &scene, ObjectId from, ObjectId target)
   std::set<ObjectId> used;
   collect_uses(scene, from, used);
   return used.contains(target);
-}
-
-std::set<ObjectId> operand_objects(const Scene &scene)
-{
-  /* Also the objects used by those (a cutter with its own cutter), even when the middle one is
-   * hidden: it is still drawn through the first one. */
-  std::set<ObjectId> out;
-  for (const auto &[id, ob] : scene.objects) {
-    if (ob.visible) {
-      collect_uses(scene, id, out);
-    }
-  }
-  return out;
 }
 
 }  // namespace scene
