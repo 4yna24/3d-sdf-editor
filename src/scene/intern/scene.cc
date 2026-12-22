@@ -369,6 +369,19 @@ bool move_collection(Scene &scene, CollectionId id, CollectionId to)
 /* Selection does not bump scene.version: it changes no shape data, so nothing on the GPU or in
  * a mesh has to be rebuilt. Editors learn about it from a Selection notifier instead. */
 
+bool set_transform(Scene &scene, ObjectId id, const Transform &transform)
+{
+  Object *ob = find_object(scene, id);
+  if (!ob) {
+    return false;
+  }
+  ob->transform = transform;
+  ob->transform.scale = glm::clamp(transform.scale, base::vec3(0.001f), base::vec3(1000.0f));
+  ob->version++;
+  scene.version++;
+  return true;
+}
+
 void select(Scene &scene, ObjectId id, bool extend)
 {
   if (!find_object(scene, id)) {

@@ -9,6 +9,7 @@
 #include "editors/space_properties/space_properties.hh"
 #include "editors/space_topbar/space_topbar.hh"
 #include "editors/space_view3d/space_view3d.hh"
+#include "editors/transform/transform_ops.hh"
 #include "scene/modifier_type.hh"
 #include "scene/shape_type.hh"
 #include "wm/wm_operators.hh"
@@ -26,6 +27,7 @@ void register_all()
   editors::screen::register_operators();
   editors::file::register_operators();
   editors::object::register_operators();
+  editors::transform::register_operators();
 
   /* The order here is the order in the editor type button. */
   editors::topbar::register_type();

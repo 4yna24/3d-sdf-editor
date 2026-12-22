@@ -49,6 +49,25 @@ void end_column();
 void image(const gpu::Texture &texture, const base::Rect &rect);
 /** Window units → pixels. 2 on a HiDPI screen. An image for `rect` needs rect.w * this pixels. */
 float pixel_scale();
+/** Where the mouse is, in window units. */
+base::vec2 mouse_position();
+
+/* Drawing on top of the region begun last (gizmos). Window units; colors 0..1.
+ * Not widgets: the mouse goes past them to the editor's keymap. */
+void draw_polyline(const std::vector<base::vec2> &points, base::vec4 color, float thickness,
+                   bool closed = false);
+void draw_convex(const std::vector<base::vec2> &points, base::vec4 color); /* filled */
+
+/** A column of buttons at `pos` (window units), all as wide as the widest, the `active` one
+ * shown pressed: Blender's toolbar. Returns the index clicked, or -1. */
+int toolbar(base::vec2 pos, const std::vector<std::string> &labels, int active);
+
+/** A small floating panel in the bottom left corner of `rect` with an open/close title: Blender's
+ * "Adjust Last Operation". True while open: draw its widgets. Always call end_overlay_panel(). */
+bool begin_overlay_panel(const char *id, const base::Rect &rect, const std::string &title);
+void end_overlay_panel();
+/** The mouse was over an overlay panel when it was last drawn (ui::wants_mouse() asks). */
+bool overlay_hovered();
 
 /** A collapsible panel ("Transform"). True while open; no end call needed. */
 bool panel(const std::string &label);

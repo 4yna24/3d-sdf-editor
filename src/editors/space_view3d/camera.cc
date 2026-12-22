@@ -75,6 +75,33 @@ base::mat4 ViewportCamera::projection(float aspect) const
   return glm::perspective(glm::radians(fov_degrees), aspect, 0.05f, 1000.0f);
 }
 
+bool ViewportCamera::to_screen(base::vec3 p, const base::Rect &rect, base::vec2 &out) const
+{
+  const base::vec4 clip = projection(rect.w / rect.h) * view_matrix() * base::vec4(p, 1.0f);
+  if (clip.w <= 1e-6f) {
+    return false;
+  }
+  const base::vec2 ndc = base::vec2(clip) / clip.w;
+  out = {rect.x + (ndc.x + 1.0f) * 0.5f * rect.w, rect.y + (1.0f - ndc.y) * 0.5f * rect.h};
+  return true;
+}
+
+base::vec3 ViewportCamera::ray(const base::Rect &rect, base::vec2 mouse) const
+{
+  const base::vec2 ndc{(mouse.x - rect.x) / rect.w * 2.0f - 1.0f,
+                       1.0f - (mouse.y - rect.y) / rect.h * 2.0f};
+  const base::mat4 inv = glm::inverse(projection(rect.w / rect.h) * view_matrix());
+  const base::vec4 near = inv * base::vec4(ndc, -1.0f, 1.0f);
+  const base::vec4 far = inv * base::vec4(ndc, 1.0f, 1.0f);
+  return glm::normalize(base::vec3(far) / far.w - base::vec3(near) / near.w);
+}
+
+float ViewportCamera::pixel_size(base::vec3 p, const base::Rect &rect) const
+{
+  const float depth = std::max(glm::dot(p - position, forward()), 0.01f);
+  return 2.0f * depth * std::tan(glm::radians(fov_degrees) * 0.5f) / std::max(rect.h, 1.0f);
+}
+
 base::json ViewportCamera::save() const
 {
   return {{"position", {position.x, position.y, position.z}},

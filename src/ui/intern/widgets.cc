@@ -330,6 +330,86 @@ void image(const gpu::Texture &texture, const base::Rect &rect)
                                        {1.0f, 0.0f});
 }
 
+base::vec2 mouse_position()
+{
+  const ImVec2 p = ImGui::GetMousePos();
+  return {p.x, p.y};
+}
+
+static std::vector<ImVec2> to_imgui(const std::vector<base::vec2> &points)
+{
+  std::vector<ImVec2> out;
+  out.reserve(points.size());
+  for (const base::vec2 &p : points) {
+    out.push_back({p.x, p.y});
+  }
+  return out;
+}
+
+static ImU32 to_color(base::vec4 c)
+{
+  return ImGui::GetColorU32(ImVec4{c.r, c.g, c.b, c.a});
+}
+
+void draw_polyline(const std::vector<base::vec2> &points, base::vec4 color, float thickness,
+                   bool closed)
+{
+  const std::vector<ImVec2> p = to_imgui(points);
+  ImGui::GetWindowDrawList()->AddPolyline(
+      p.data(), int(p.size()), to_color(color), closed ? ImDrawFlags_Closed : 0, thickness);
+}
+
+void draw_convex(const std::vector<base::vec2> &points, base::vec4 color)
+{
+  const std::vector<ImVec2> p = to_imgui(points);
+  ImGui::GetWindowDrawList()->AddConvexPolyFilled(p.data(), int(p.size()), to_color(color));
+}
+
+int toolbar(base::vec2 pos, const std::vector<std::string> &labels, int active)
+{
+  float width = 0.0f;
+  for (const std::string &label : labels) {
+    width = std::max(width, ImGui::CalcTextSize(label.c_str()).x);
+  }
+  width += ImGui::GetStyle().FramePadding.x * 2.0f;
+  int clicked = -1;
+  for (int i = 0; i < int(labels.size()); i++) {
+    ImGui::SetCursorScreenPos({pos.x, pos.y + i * ImGui::GetFrameHeightWithSpacing()});
+    if (toggle(labels[i], i == active, width)) {
+      clicked = i;
+    }
+  }
+  return clicked;
+}
+
+static int g_overlay_hovered_frame = -1;
+
+bool begin_overlay_panel(const char *id, const base::Rect &rect, const std::string &title)
+{
+  const float margin = 8.0f;
+  ImGui::SetNextWindowPos({rect.x + margin, rect.y + rect.h - margin}, ImGuiCond_Always, {0.0f, 1.0f});
+  ImGui::Begin(id,
+               nullptr,
+               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+                   ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                   ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoScrollbar);
+  return ImGui::CollapsingHeader(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+}
+
+void end_overlay_panel()
+{
+  if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) {
+    g_overlay_hovered_frame = ImGui::GetFrameCount();
+  }
+  ImGui::End();
+}
+
+bool overlay_hovered()
+{
+  /* Events come between frames: the count is still the one of the frame drawn last. */
+  return g_overlay_hovered_frame == ImGui::GetFrameCount();
+}
+
 float pixel_scale()
 {
   return ImGui::GetIO().DisplayFramebufferScale.x;

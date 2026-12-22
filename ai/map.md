@@ -22,6 +22,10 @@ Each module is one folder in `src/`. Inside it:
 | A hotkey (Ctrl+N, Ctrl+S) | [editors/file/file_ops.cc](../src/editors/file/file_ops.cc) |
 | What the 3D Viewport header shows, when it renders | [editors/space_view3d/space_view3d.cc](../src/editors/space_view3d/space_view3d.cc) |
 | Fly mode keys and speed | [editors/space_view3d/view3d_fly.cc](../src/editors/space_view3d/view3d_fly.cc) |
+| The tools in the viewport toolbar (Select, Move, ...) | [editors/space_view3d/space_view3d.cc](../src/editors/space_view3d/space_view3d.cc), `TOOLS` |
+| How gizmo handles look, their size, colors | [editors/space_view3d/view3d_gizmo.cc](../src/editors/space_view3d/view3d_gizmo.cc) |
+| How G / R / S and gizmo drags move things, confirm, cancel | [editors/transform/transform_ops.cc](../src/editors/transform/transform_ops.cc) |
+| Undo steps, the Adjust Last Operation panel | [wm/intern/window_manager.cc](../src/wm/intern/window_manager.cc) (`operator_finished`, `repeat_last`, `draw_last_operator_panel`), [wm/intern/undo.cc](../src/wm/intern/undo.cc) |
 | Orbit, pan, zoom, Frame Selected (keys, speed) | [editors/space_view3d/view3d_navigate.cc](../src/editors/space_view3d/view3d_navigate.cc) |
 | Click to select, cycling through objects behind | [editors/space_view3d/view3d_select.cc](../src/editors/space_view3d/view3d_select.cc) |
 | How a ray finds objects (picking) | [sdf/intern/raycast.cc](../src/sdf/intern/raycast.cc) |
@@ -93,11 +97,13 @@ One folder per editor type (`space_*`) or operator group.
 |---|---|
 | **screen/screen_ops.cc** | `screen.area_move` (modal: drag edge, Esc undoes), `screen.space_type_set`. |
 | **space_topbar/space_topbar.cc** | Top bar editor. Registers the File and Edit menus. Draws workspace tabs (not clickable yet). |
-| **space_view3d/space_view3d.cc** | 3D Viewport editor: View menu (Fly), Ray march \| Mesh switch. Owns its camera, engine and image; renders only when something changed. |
-| **space_view3d/camera.hh/.cc** | `ViewportCamera`: position, yaw, pitch, fov, distance to the pivot → view and projection matrix. `orbit/pan/zoom/frame`. Not a scene object. |
+| **space_view3d/space_view3d.cc** | 3D Viewport editor: View menu, Ray march \| Mesh switch, toolbar (`TOOLS`, `wm.tool_set_by_id`). Owns its camera, tool, engine and image; renders only when something changed. `viewport_camera()`, `viewport_gizmo_parts()`. |
+| **space_view3d/camera.hh/.cc** | `ViewportCamera`: position, yaw, pitch, fov, distance to the pivot → view and projection matrix. `orbit/pan/zoom/frame`, `to_screen/ray/pixel_size`. Not a scene object. |
 | **space_view3d/view3d_fly.cc** | `view3d.fly`: modal operator, WASD + mouse, uses Timer events. |
 | **space_view3d/view3d_navigate.cc** | `view3d.orbit` (middle drag), `view3d.pan` (Shift+middle), `view3d.zoom` (wheel), `view3d.view_selected` (Numpad . and .). |
 | **space_view3d/view3d_select.cc** | `view3d.select`: left click → `sdf::raycast_all` → `object.select`. Click again: the object behind. |
+| **space_view3d/view3d_gizmo.cc** | The transform gizmo: handles, hit test, drawing. `view3d.gizmo`: a press on a handle starts the transform operator along that axis. |
+| **transform/transform_ops.cc** | `transform.translate/rotate/resize` (G, R, S; also started by the gizmo): modal, Enter/click confirms, right click/Esc cancels. Shown in the Adjust Last Operation panel. |
 | space_view3d/view3d_intern.hh | Shared inside the folder: `viewport_camera(area)`, the `register_*_operator(s)()`. |
 | **file/file_ops.cc** | `file.new` works. `file.open/save/save_as` are greyed out. Export submenu. Ctrl+N/O/S. |
 | **space_outliner/space_outliner.cc** | Collection tree sorted by name. Click selects, double click renames, right click menus (`OUTLINER_MT_*`), drag and drop, eye icon (`props.set` on `objects/<id>/visible`). `outliner.item_rename`. |
@@ -109,24 +115,25 @@ One folder per editor type (`space_*`) or operator group.
 | space_preferences/space_preferences.cc | *stub* (step 8). Also `preferences.show` (greyed out). |
 | **object/object_modifier.cc** | `object.modifier_add/remove/copy/move_up/move_down/move_to_index` (by modifier name, on the active object). |
 | **object/object_ops.cc** | `object.select/deselect`, `object.shape_add` (arg `shape`), `object.light_add` (arg `type`), `object.delete`, `object.duplicate`, `object.rename`, `object.move_to_collection`. X, Delete, Shift+D. |
-| `*.hh` next to each | Only `register_type()` or `register_operators()`. |
+| `*.hh` next to each | Only `register_type()` or `register_operators()`. `space_view3d.hh` also has `viewport_camera()` (transform uses it). |
 
 ### wm — `src/wm/` (window manager, the heart of the UI)
 
 | Header | Code | What is in it |
 |---|---|---|
-| **window_manager.hh** | **intern/window_manager.cc** | `WindowManager`: `run()` (also sends Timer events to a modal operator), `handle_event()`, `run_operator()`, `call_operator()`, `send_notifiers()`, `draw()`, `draw_area()`. |
+| **window_manager.hh** | **intern/window_manager.cc** | `WindowManager`: `run()` (also sends Timer events to a modal operator), `handle_event()`, `run_operator()`, `invoke_operator()`, `call_operator()`, `operator_finished()` (undo push, one step per drag), `undo/redo/repeat_last()`, `send_notifiers()`, `draw()`, `draw_area()`, `draw_last_operator_panel()`. |
 | **screen.hh** | **intern/screen.cc** | `Area`, `ScreenNode` (split tree), `Screen::layout/area_at/split_at`, `Workspace`, `make_split/make_area`. |
 | **editor.hh** | **intern/editor.cc** | `Editor` (base class of every editor), `EditorType`, its registry. |
-| **operator.hh** | **intern/operator.cc** | `OperatorType` (`poll/exec/invoke/modal`, `modal_timer`), `Result`, its registry. |
+| **operator.hh** | **intern/operator.cc** | `OperatorType` (`poll/exec/invoke/modal`, `undo`, `redo` = show in the Adjust Last Operation panel, `modal_timer`), `Result`, its registry. |
 | **keymap.hh** | **intern/keymap.cc** | `Keymap`, `KeymapItem` (key → operator id), `shortcut_text()`. |
 | **menu.hh** | **intern/menu.cc** | `MenuType`, `MenuItem` (operator id + args + label), `draw_menu()`, `draw_menu_items()` (right click menus). |
 | **context.hh** | **intern/context.cc** | `Context`: what every editor and operator gets. |
 | **notifier.hh** | — | `Notifier {Category, Action, id}`. |
-| **wm_operators.hh** | **intern/wm_operators.cc** | `wm.quit`, `edit.undo`, `edit.redo`, `props.set` (every value change), the "Window" keymap. |
-| undo.hh | intern/undo.cc | *stub* (step 3): nothing can be undone yet. |
+| **wm_operators.hh** | **intern/wm_operators.cc** | `wm.quit`, `edit.undo`, `edit.redo`, `screen.redo_last` (the panel changed a value), `props.set` (every value change), the "Window" keymap. |
+| **undo.hh** | **intern/undo.cc** | `UndoStack`: scene copies, `reset/push` (merge)`/undo/redo`, max 64 steps. |
 | jobs.hh | — | *stub* (step 7): background jobs. |
 | tests/test_screen.cc | | Layout fills the screen; edges can be found and moved. |
+| tests/test_undo.cc | | Undo, redo, a new step drops the undone ones, merged pushes. |
 
 ### draw — `src/draw/` (3D view drawing)
 
@@ -150,8 +157,8 @@ One folder per editor type (`space_*`) or operator group.
 
 | Header | Code | What is in it |
 |---|---|---|
-| **ui.hh** | **intern/ui.cc** | `init`, `begin_frame/end_frame`, `header_height()`, `wants_mouse()`, `popup_open()`, cursor. |
-| **widgets.hh** | **intern/widgets.cc** | `begin_header/begin_region`, labels, `button`, `toggle`, `begin_menu/menu_item`, `begin_tree/tree_item`, `eye_toggle`, `item_clicked/item_double_clicked`, `begin_context_menu`, `rename_field`, `drag_source/drop_target`, `empty_space`, `panel`, `begin_column`, `property()` (widget from a description). |
+| **ui.hh** | **intern/ui.cc** | `init`, `begin_frame/end_frame`, `header_height()`, `wants_mouse()`, `dragging_widget()`, `popup_open()`, cursor. |
+| **widgets.hh** | **intern/widgets.cc** | `begin_header/begin_region`, labels, `button`, `toggle`, `begin_menu/menu_item`, `begin_tree/tree_item`, `eye_toggle`, `toolbar`, `begin/end_overlay_panel`, `draw_polyline/draw_convex` (gizmos), `mouse_position`, `item_clicked/item_double_clicked`, `begin_context_menu`, `rename_field`, `drag_source/drop_target`, `empty_space`, `panel`, `begin_column`, `property()` (widget from a description). |
 | **theme.hh** | **intern/theme.cc** | Colors and sizes. |
 
 ### scene — `src/scene/` (the data, no UI, no OpenGL)
@@ -163,7 +170,7 @@ One folder per editor type (`space_*`) or operator group.
 | **modifiers/*.cc** | | One modifier type each: boolean, round, solidify. |
 | **object.hh** | (intern/scene.cc) | `Object`, `Transform` (location, rotation, scale: 3 numbers each), `matrix()`, `SdfShape`, `Light`, `Camera`. |
 | **scene_props.hh** | **intern/scene_props.cc** | Property descriptions of scene data (`object_desc`: visible; `transform_desc`), paths (`objects/2`, `objects/2/transform`, `objects/2/shape`), `resolve()`, `set_property()`. |
-| **scene.hh** | **intern/scene.cc** | `Scene`, `Collection` (with id), `Selection`, add/remove/duplicate/rename objects, unique names, add/remove/rename/move collections, `move_object`, `select/deselect/is_selected`. |
+| **scene.hh** | **intern/scene.cc** | `Scene`, `Collection` (with id), `Selection`, add/remove/duplicate/rename objects, `set_transform`, unique names, add/remove/rename/move collections, `move_object`, `select/deselect/is_selected`. |
 | **document.hh** | **intern/document.cc** | `Document` (scene + file path), `new_document()`. |
 | **shape_type.hh** | **intern/shape_type.cc** | `ShapeType` registry, `register_shapes()`, `link_params()` (gives shape numbers get/set), `new_shape()`. |
 | **sdf_program.hh** | **intern/sdf_program.cc** | `sdf_program(scene)`: visible shapes and their modifiers → `sdf::Program` steps, one OUTPUT per visible object. `emit_join()`: the one place objects are joined. |
@@ -214,7 +221,7 @@ One folder per editor type (`space_*`) or operator group.
 
 | File | What is in it |
 |---|---|
-| **math.hh** | `vec2/3/4`, `mat4`, `quat` from GLM. |
+| **math.hh** | `vec2/3/4`, `mat3/4`, `quat` from GLM. |
 | **rect.hh** | `Rect`: `contains`, `inset`, `cut_top`. |
 | **id.hh** | `Id`, `NO_ID`. |
 | **json.hh** | `base::json` (nlohmann). |

@@ -20,17 +20,6 @@ namespace editors::view3d {
 
 using namespace wm;
 
-/* The ray through the mouse position: from the camera, through that pixel. */
-static base::vec3 mouse_ray(const ViewportCamera &camera, const base::Rect &rect, base::vec2 mouse)
-{
-  const base::vec2 ndc{(mouse.x - rect.x) / rect.w * 2.0f - 1.0f,
-                       1.0f - (mouse.y - rect.y) / rect.h * 2.0f};
-  const base::mat4 inv = glm::inverse(camera.projection(rect.w / rect.h) * camera.view_matrix());
-  const base::vec4 near = inv * base::vec4(ndc, -1.0f, 1.0f);
-  const base::vec4 far = inv * base::vec4(ndc, 1.0f, 1.0f);
-  return glm::normalize(base::vec3(far) / far.w - base::vec3(near) / near.w);
-}
-
 static Result select_invoke(Context &ctx, props::Values &args, const Event &e)
 {
   const base::Rect &rect = ctx.area->main;
@@ -40,7 +29,7 @@ static Result select_invoke(Context &ctx, props::Values &args, const Event &e)
   const ViewportCamera &camera = *viewport_camera(ctx.area);
   const scene::Scene &scene = ctx.scene();
   const std::vector<sdf::RayHit> hits = sdf::raycast_all(
-      scene::sdf_program(scene), camera.position, mouse_ray(camera, rect, e.mouse));
+      scene::sdf_program(scene), camera.position, camera.ray(rect, e.mouse));
   const bool extend = args.get<bool>("extend");
 
   props::Values select;

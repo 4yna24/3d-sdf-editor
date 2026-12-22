@@ -9,6 +9,7 @@
 
 namespace base {
 
+using glm::mat3;
 using glm::mat4;
 using glm::quat;
 using glm::vec2;

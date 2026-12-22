@@ -8,6 +8,7 @@ sdfe_add_module(editors
     space_view3d/view3d_fly.cc
     space_view3d/view3d_navigate.cc
     space_view3d/view3d_select.cc
+    space_view3d/view3d_gizmo.cc
     space_outliner/space_outliner.cc
     space_outliner/outliner_ops.cc
     space_properties/space_properties.cc
@@ -15,6 +16,7 @@ sdfe_add_module(editors
     space_preferences/space_preferences.cc
     object/object_ops.cc
     object/object_modifier.cc
+    transform/transform_ops.cc
     file/file_ops.cc
   USES
     wm

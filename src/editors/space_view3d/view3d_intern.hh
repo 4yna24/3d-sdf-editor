@@ -2,13 +2,23 @@
 
 /* Shared inside editors/space_view3d only. */
 
-#include "editors/space_view3d/camera.hh"
-#include "wm/screen.hh"
+#include "editors/space_view3d/space_view3d.hh"
+#include "scene/scene.hh"
 
 namespace editors::view3d {
 
-/** The camera of the 3D Viewport shown in `area`, or null when it shows another editor. */
-ViewportCamera *viewport_camera(wm::Area *area);
+/** What the active tool's gizmo shows. Bits; the Transform tool has all three. */
+enum GizmoPart : int { GIZMO_MOVE = 1, GIZMO_ROTATE = 2, GIZMO_SCALE = 4 };
+
+/** The gizmo parts of the active tool of the viewport in `area`. 0 = none (Select tool). */
+int viewport_gizmo_parts(wm::Area *area);
+
+/** Gizmo drawing and its operator "view3d.gizmo", in view3d_gizmo.cc. */
+void draw_gizmo(const scene::Scene &scene,
+                const ViewportCamera &camera,
+                const base::Rect &rect,
+                int parts);
+void register_gizmo_operator();
 
 /** "view3d.fly": fly mode, in view3d_fly.cc. */
 void register_fly_operator();

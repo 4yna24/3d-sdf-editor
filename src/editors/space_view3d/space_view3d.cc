@@ -12,6 +12,8 @@
 #include "ui/widgets.hh"
 #include "wm/editor.hh"
 #include "wm/menu.hh"
+#include "wm/operator.hh"
+#include "wm/window_manager.hh"
 
 namespace editors::view3d {
 
@@ -22,10 +24,46 @@ namespace editors::view3d {
  * the old image is shown again and the GPU does no work.
  *
  * Mouse and keys are operators in the "View3D" keymap: view3d_navigate.cc (orbit, pan, zoom,
- * frame), view3d_select.cc (click to select), view3d_fly.cc (fly mode). */
+ * frame), view3d_select.cc (click to select), view3d_gizmo.cc (gizmo handles), view3d_fly.cc
+ * (fly mode). G / R / S are in editors/transform/.
+ *
+ * The toolbar on the left picks the active tool, as Blender's (T region). The tool only decides
+ * which gizmo is shown; clicking to select works with every tool. */
+
+/* Blender's tool ids. A new tool = a line here (and its gizmo parts). */
+struct Tool {
+  const char *id;
+  const char *label;
+  int gizmo;
+};
+static const Tool TOOLS[] = {
+    {"builtin.select", "Select", 0},
+    {"builtin.move", "Move", GIZMO_MOVE},
+    {"builtin.rotate", "Rotate", GIZMO_ROTATE},
+    {"builtin.scale", "Scale", GIZMO_SCALE},
+    {"builtin.transform", "Transform", GIZMO_MOVE | GIZMO_ROTATE | GIZMO_SCALE},
+};
+
+static const Tool *find_tool(const std::string &id)
+{
+  for (const Tool &t : TOOLS) {
+    if (t.id == id) {
+      return &t;
+    }
+  }
+  return nullptr;
+}
+
 class View3DEditor : public wm::Editor {
  public:
   ViewportCamera camera;
+  std::string tool = "builtin.select";
+
+  int gizmo_parts() const
+  {
+    const Tool *t = find_tool(tool);
+    return t ? t->gizmo : 0;
+  }
 
   void draw_header(wm::Context &ctx) override
   {
@@ -83,6 +121,26 @@ class View3DEditor : public wm::Editor {
       needs_render_ = false;
     }
     ui::image(framebuffer_.color(), rect);
+    draw_gizmo(ctx.scene(), camera, rect, gizmo_parts());
+    draw_toolbar(ctx, rect);
+  }
+
+  void draw_toolbar(wm::Context &ctx, wm::Rect rect)
+  {
+    std::vector<std::string> labels;
+    int active = 0;
+    for (const Tool &t : TOOLS) {
+      if (t.id == tool) {
+        active = int(labels.size());
+      }
+      labels.emplace_back(t.label);
+    }
+    const int clicked = ui::toolbar({rect.x + 6.0f, rect.y + 6.0f}, labels, active);
+    if (clicked >= 0) {
+      props::Values args;
+      args.set("name", std::string(TOOLS[clicked].id));
+      ctx.wm.run_operator("wm.tool_set_by_id", std::move(args));
+    }
   }
 
   bool on_notify(const wm::Notifier &) override
@@ -93,12 +151,13 @@ class View3DEditor : public wm::Editor {
 
   base::json save_state() const override
   {
-    return {{"engine", engine_id_}, {"camera", camera.save()}};
+    return {{"engine", engine_id_}, {"camera", camera.save()}, {"tool", tool}};
   }
 
   void load_state(const base::json &state) override
   {
     engine_id_ = state.value("engine", engine_id_);
+    tool = state.value("tool", tool);
     if (const auto it = state.find("camera"); it != state.end()) {
       camera.load(*it);
     }
@@ -142,13 +201,45 @@ static void register_add_menus()
       {"VIEW3D_MT_add", "Add", {"menu:VIEW3D_MT_shape_add", "menu:VIEW3D_MT_light_add"}});
 }
 
-ViewportCamera *viewport_camera(wm::Area *area)
+static View3DEditor *viewport_editor(wm::Area *area)
 {
   if (!area || area->editor_type != "VIEW_3D") {
     return nullptr;
   }
-  auto *editor = dynamic_cast<View3DEditor *>(area->editor.get());
+  return dynamic_cast<View3DEditor *>(area->editor.get());
+}
+
+ViewportCamera *viewport_camera(wm::Area *area)
+{
+  View3DEditor *editor = viewport_editor(area);
   return editor ? &editor->camera : nullptr;
+}
+
+int viewport_gizmo_parts(wm::Area *area)
+{
+  View3DEditor *editor = viewport_editor(area);
+  return editor ? editor->gizmo_parts() : 0;
+}
+
+/* Blender's name. Run by the toolbar buttons; a hotkey can run it too. */
+static void register_tool_set()
+{
+  wm::OperatorType ot;
+  ot.id = "wm.tool_set_by_id";
+  ot.label = "Set Tool";
+  ot.description = "Make a tool the active one in this viewport";
+  ot.args.add_string("name", "Tool", "builtin.select");
+  ot.poll = [](const wm::Context &ctx) { return viewport_editor(ctx.area) != nullptr; };
+  ot.exec = [](wm::Context &ctx, props::Values &args) {
+    const Tool *t = find_tool(args.get<std::string>("name"));
+    if (!t) {
+      return wm::Result::Cancelled;
+    }
+    viewport_editor(ctx.area)->tool = t->id;
+    ctx.notify({wm::Category::Screen});
+    return wm::Result::Finished;
+  };
+  wm::register_operator(std::move(ot));
 }
 
 void register_type()
@@ -161,8 +252,10 @@ void register_type()
       .create = [] { return std::make_unique<View3DEditor>(); },
   });
 
+  register_tool_set();
   register_fly_operator();
   register_navigate_operators();
+  register_gizmo_operator(); /* Before select: a press on a handle must not select. */
   register_select_operator();
 
   /* Items are operator ids, so a hotkey in the "View3D" keymap shows up here too. */

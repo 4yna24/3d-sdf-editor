@@ -5,6 +5,7 @@
 
 #include "gpu/gpu.hh"
 #include "ui/theme.hh"
+#include "ui/widgets.hh"
 
 namespace ui {
 
@@ -56,7 +57,12 @@ float header_height()
 
 bool wants_mouse()
 {
-  return ImGui::IsAnyItemHovered() || ImGui::IsAnyItemActive();
+  return ImGui::IsAnyItemHovered() || ImGui::IsAnyItemActive() || overlay_hovered();
+}
+
+bool dragging_widget()
+{
+  return ImGui::IsAnyItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
 }
 
 bool wants_keyboard()

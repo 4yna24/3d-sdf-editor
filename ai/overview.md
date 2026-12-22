@@ -28,13 +28,14 @@ Each step ends with a working program. Stubs for a step: `grep -rn "TODO(roadmap
 |---|---|---|
 | 1 | CMake modules, SDL3 window, OpenGL, ImGui, `check_layers.py` | done |
 | 2 | `wm`: main loop, event order, area tree, drag edges, editor type button, File → Quit | done |
-| 3 | `props` paths, `scene` functions, operators, undo | **next** |
+| 3 | `props` paths, `scene` functions, operators, undo | done (copy / paste later) |
 | 4 | Outliner and Properties: add, delete, select, rename, edit values | |
 | 5 | Viewport: ray march engine on the GPU, fly camera, orbit / pan / zoom | done |
 | 6 | Click to select (picking) | done |
 | 7 | Mesh mode (mesher in background jobs) | |
 | 8 | Edit → Preferences (second window) | |
 | 9 | Save/load, export | |
-| later | Workspaces, a "Simple" workspace with a simpler Boolean ([ui.md](ui.md)), G/R/S, gizmos, more shapes, materials, status bar, scripting | |
+| — | Toolbar, gizmos, G/R/S, Adjust Last Operation | done |
+| later | Workspaces, a "Simple" workspace with a simpler Boolean ([ui.md](ui.md)), more shapes, materials, status bar, scripting | |
 
 What to do in each step, file by file: [guide.md](guide.md), "What to build next".

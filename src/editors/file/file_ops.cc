@@ -4,6 +4,7 @@
 #include "wm/keymap.hh"
 #include "wm/menu.hh"
 #include "wm/operator.hh"
+#include "wm/window_manager.hh"
 
 namespace editors::file {
 
@@ -16,8 +17,9 @@ static void register_new()
   ot.label = "New";
   ot.description = "Start a new scene";
   ot.exec = [](Context &ctx, props::Values &) {
-    /* TODO: ask first when there are unsaved changes; clear undo. */
+    /* TODO: ask first when there are unsaved changes. */
     ctx.doc = scene::new_document();
+    ctx.wm.reset_undo();
     ctx.notify({Category::All});
     return Result::Finished;
   };

@@ -78,8 +78,7 @@ static void register_pan()
   ot.exec = drag_start;
   ot.modal = drag_modal([](ViewportCamera &camera, base::vec2 d, const base::Rect &rect) {
     /* Metres per pixel at the pivot, so the pivot stays under the mouse. */
-    const float size = 2.0f * camera.distance * std::tan(glm::radians(camera.fov_degrees) * 0.5f);
-    const float per_pixel = size / std::max(rect.h, 1.0f);
+    const float per_pixel = camera.pixel_size(camera.pivot(), rect);
     camera.pan(-d.x * per_pixel, d.y * per_pixel);
   });
   register_operator(std::move(ot));

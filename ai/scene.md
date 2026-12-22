@@ -1,7 +1,7 @@
 # Scene and editing
 
 **Status:** objects, 18 shapes, modifiers (Boolean, Round, Solidify), paths, select, rename,
-unique names, collections work. Undo comes later.
+unique names, collections, undo work.
 **Code:** data in `src/scene/`, properties in `src/props/`, formulas in `src/sdf/`,
 object operators in `src/editors/object/`. Every file: [map.md](map.md).
 
@@ -180,11 +180,15 @@ user drags     → run_operator("props.set", path, value)
   transform changed → new matrix; shape changed → new GPU entry / new mesh; nothing → nothing.
 - Operators also send a **notifier**, so the right areas redraw.
 
-## Undo (step 3) — [wm/undo.hh](../src/wm/undo.hh)
+## Undo — [wm/undo.hh](../src/wm/undo.hh)
 
-- A copy of the scene after each operator with `undo = true`.
-- Dragging a number changes it live, but makes **one** undo step on mouse release.
-- Selection changes are not undo steps at first.
+- A copy of the scene after each operator with `undo = true`. At most 64 steps.
+- Dragging a number changes it live, but makes **one** undo step: pushes while a widget is held
+  merge into the last step (same operator, same path) until the mouse goes up.
+- Selection changes are undo steps, as in Blender. A click that changes nothing makes none.
+- File → New starts the list again.
+- The Adjust Last Operation panel ([ui.md](ui.md)) undoes the last step and runs the operator
+  again: still one step.
 
 ## Save / load (step 9) — [io/io.hh](../src/io/io.hh)
 

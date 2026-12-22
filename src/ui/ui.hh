@@ -19,7 +19,8 @@ void end_frame(); /* Clear the window and draw every widget of this frame. */
 float header_height();
 
 /* Asked by wm while sending events, see ai/code-structure.md "Event order". */
-bool wants_mouse();    /* A widget is under the mouse or being dragged. */
+bool wants_mouse();    /* A widget or an overlay panel is under the mouse, or a widget is dragged. */
+bool dragging_widget(); /* A widget is held with the left button (a number being dragged). */
 bool wants_keyboard(); /* A text field has focus. */
 bool popup_open();     /* A menu or popup is open. */
 

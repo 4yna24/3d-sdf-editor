@@ -18,7 +18,7 @@ C++20, SDL3, OpenGL 3.3, Dear ImGui. About 4,000 lines so far.
 
 ## What works now
 
-Roadmap steps 1 and 2 are done.
+Roadmap steps 1, 2, 3, 5 and 6 are done; step 4 mostly.
 
 - A window: top bar, then 3D Viewport | Outliner / Properties.
 - Drag the edge between areas. Esc while dragging puts it back.
@@ -42,7 +42,15 @@ Roadmap steps 1 and 2 are done.
 - Viewport mouse, as in Blender: middle drag orbits around the pivot, Shift+middle drag pans
   (up/down/left/right only), wheel zooms toward the pivot, Numpad . (or .) frames the selection
   and makes it the pivot. Left click selects; click again at the same place for the object
-  behind it. Shift+click adds (on the active one: removes). Click on nothing clears. Add menu: SDF ▸ 18 shapes (Inigo Quilez's formulas),
+  behind it. Shift+click adds (on the active one: removes). Click on nothing clears.
+- Toolbar on the left of the viewport: Select, Move, Rotate, Scale, Transform. The tool picks the
+  gizmo (arrows, rings, small cubes; X red, Y green, Z blue). Drag a handle: along that global axis,
+  release confirms, right click cancels. Clicking still selects with every tool.
+- G / R / S: move, rotate, scale in the view plane, following the mouse. Click or Enter confirms,
+  right click or Esc cancels.
+- Undo works (Ctrl+Z, Ctrl+Shift+Z): scene copies, selection changes included, as in Blender.
+  A dragged number is one step. After Move / Rotate / Scale, the **Adjust Last Operation** panel
+  (bottom left) can change the values; that stays the same one undo step. Add menu: SDF ▸ 18 shapes (Inigo Quilez's formulas),
   Light ▸ Point, Sun. X / Delete deletes, Shift+D duplicates (viewport and Outliner).
 
 - Properties → Modifiers tab (SDF shapes): **Add Modifier** opens a panel with one column per
@@ -89,10 +97,10 @@ List the stubs of a step: `grep -rn "TODO(roadmap 3" src`
 
 | Do | Where |
 |---|---|
-| ~~Paths, get/set by path~~ (done: transform, shape). Next: light, material | [src/scene/intern/scene_props.cc](../src/scene/intern/scene_props.cc) |
-| ~~The `props.set` operator~~ (done; undo still missing) | [src/wm/intern/wm_operators.cc](../src/wm/intern/wm_operators.cc) |
-| Undo: store scene copies | [src/wm/intern/undo.cc](../src/wm/intern/undo.cc) |
-| ~~`select`, `rename`, collections~~ (done), `set_transform` | [src/scene/scene.hh](../src/scene/scene.hh), [intern/scene.cc](../src/scene/intern/scene.cc) |
+| ~~Paths, get/set by path~~ (done: object, transform, shape, modifiers). Next: light, material | [src/scene/intern/scene_props.cc](../src/scene/intern/scene_props.cc) |
+| ~~The `props.set` operator~~ (done, with undo: one step per drag) | [src/wm/intern/wm_operators.cc](../src/wm/intern/wm_operators.cc) |
+| ~~Undo: store scene copies, Adjust Last Operation panel~~ (done) | [src/wm/intern/undo.cc](../src/wm/intern/undo.cc), [window_manager.cc](../src/wm/intern/window_manager.cc) |
+| ~~`select`, `rename`, collections, `set_transform`~~ (done) | [src/scene/scene.hh](../src/scene/scene.hh), [intern/scene.cc](../src/scene/intern/scene.cc) |
 | ~~`object.shape_add`, `object.light_add`, `object.delete`, `object.duplicate`, `object.rename`~~ (done). Next: `object.copy`, `object.paste` | [src/editors/object/object_ops.cc](../src/editors/object/object_ops.cc) |
 | ~~Add menu: one item per shape~~ (done). Next: Shift+A opens it at the mouse | [src/editors/space_view3d/space_view3d.cc](../src/editors/space_view3d/space_view3d.cc) |
 
@@ -111,6 +119,7 @@ List the stubs of a step: `grep -rn "TODO(roadmap 3" src`
 | — | ~~Modifiers: Boolean, Round, Solidify~~ (done). Next: deform modifiers (Mirror, Array, Twist, Bend) need a point stack in the program | `scene/modifiers/`, `scene/intern/sdf_program.cc`, `sdf/` |
 | — | A simpler Boolean and a "Simple" workspace for new users. Plan: [scene.md](scene.md), "A simpler Boolean"; [ui.md](ui.md), "Simple workspace" | `scene/intern/sdf_program.cc` (`emit_join`), a new `space_layers/` |
 | 5. ~~Viewport drawing, fly camera, orbit / pan / zoom / frame~~ (done). Still: selection outline (a tint now), exact bounds for framing, numpad views, shadows | `draw/engines/raymarch/`, `editors/space_view3d/` |
+| — | ~~Toolbar, gizmos, G/R/S~~ (done). Next: X/Y/Z keys while moving, typed numbers, local orientation, Shift+D starts a move | `editors/transform/transform_ops.cc`, `editors/space_view3d/view3d_gizmo.cc` |
 | 6. ~~Click to select, click again for the one behind~~ (done). Still: lights (by their icon) | `sdf/raycast.hh`, `editors/space_view3d/view3d_select.cc` |
 | 7. Mesh mode | `sdf/mesher.hh`, `base/thread_pool.hh`, `wm/jobs.hh`, `draw/engines/mesh/` |
 | 8. Preferences | `prefs/intern/prefs.cc`, `space_preferences/`, a second window |
@@ -123,7 +132,10 @@ Fine for now. Fix them when a step needs it.
 - All events go to the first window (`handle_event`). A second window needs this fixed.
 - ImGui is set up for one window only (`open_window`).
 - Workspace tabs do nothing when clicked (`space_topbar.cc`).
-- Undo is still a stub: operators mark `undo = true`, but nothing is stored yet.
+- A running transform keeps its state in one static struct (`transform_ops.cc`): only one modal
+  operator runs at a time. Blender keeps it in the operator instead.
+- Some operators that change the scene push no undo step (e.g. making a collection active). After
+  one of those, the Adjust Last Operation panel would undo it too. Give them `undo = true` when it matters.
 - Editor icons are short text ("3D", "OL").
 - `file.new` and `wm.quit` do not ask about unsaved changes.
 

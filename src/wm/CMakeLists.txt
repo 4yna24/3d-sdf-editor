@@ -19,4 +19,4 @@ sdfe_add_module(wm
     base
 )
 
-sdfe_add_tests(wm SOURCES tests/test_screen.cc)
+sdfe_add_tests(wm SOURCES tests/test_screen.cc tests/test_undo.cc)

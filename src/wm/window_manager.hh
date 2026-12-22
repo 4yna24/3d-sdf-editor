@@ -48,6 +48,18 @@ class WindowManager {
   /** Run an operator with the current window and area.
    * While drawing, the call is queued and runs right after the frame (returns Running). */
   Result run_operator(const std::string &id, props::Values args = {});
+  /** Start an operator from an event (its invoke, so it can become modal), from inside another
+   * operator's invoke. The gizmo starts a transform this way. */
+  Result invoke_operator(const std::string &id, Context &ctx, props::Values args, const Event &e);
+
+  /** A new or opened file: nothing to undo. */
+  void reset_undo();
+  /** Undo / redo one step. The Adjust Last Operation panel goes away, as in Blender. */
+  bool undo();
+  bool redo();
+  /** Run the last operator again with its (changed) args, on the state before it ran. Replaces
+   * its undo step. The Adjust Last Operation panel calls it. */
+  bool repeat_last(Context &ctx);
   void notify(const Notifier &n);
 
   Context context(Window *win, Area *area);
@@ -70,10 +82,18 @@ class WindowManager {
     Window *window = nullptr;
     int area_id = 0;
   };
+  /** The last operator that pushed an undo step: the Adjust Last Operation panel shows it. */
+  struct LastOperator {
+    const OperatorType *type = nullptr;
+    props::Values args;
+    int area_id = 0;
+  };
 
   void handle_event(const Event &e);
   bool run_keymap(const std::string &keymap_id, Context &ctx, const Event &e);
   Result call_operator(const OperatorType &ot, Context &ctx, props::Values &args, const Event *e);
+  void operator_finished(const OperatorType &ot, const props::Values &args, Area *area);
+  void draw_last_operator_panel(Area &area);
   void run_queued();
   void send_notifiers();
   void draw(Window &win);
@@ -91,6 +111,10 @@ class WindowManager {
   std::vector<Notifier> notifiers_;
   std::vector<Queued> queued_;
   Modal modal_;
+  LastOperator last_op_;
+  /* Operator id + "path" of the last undo push made while a widget was being dragged. The same
+   * again before the mouse goes up → merged into that step. */
+  std::string undo_merge_key_;
 
   bool quit_ = false;
   bool drawing_ = false;

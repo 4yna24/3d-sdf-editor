@@ -151,11 +151,15 @@ wm.quit     ctx.wm.quit()                               wm/intern/wm_operators.c
 wm          run() loop ends
 ```
 
-## Undo (step 3)
+## Undo
 
-- `UndoStack` will store **copies of the scene**. Scenes are small.
-- When an operator with `undo = true` finishes, `wm` pushes a copy with its label.
+- `UndoStack` stores **copies of the scene**. Scenes are small.
+- When an operator with `undo = true` finishes (also a modal one), `wm` pushes a copy with its
+  label: `WindowManager::operator_finished()`. It also remembers the operator and its args.
 - Undo puts the old copy back and sends an "everything changed" notifier.
+- `redo = true` on an operator: its args show in the Adjust Last Operation panel. Changing one:
+  undo, `exec()` with the new args, push again (`repeat_last()`). So `exec()` must only read args;
+  `invoke()` / `modal()` turn the mouse into args. The transform operators are the example.
 
 ## Threads (step 7)
 
@@ -171,7 +175,8 @@ wm          run() loop ends
 | Modifier | A struct in `scene/modifier.hh` (add it to `Modifier::Data`), a file in `scene/modifiers/` with its settings, added to `register_modifiers()` and `scene/CMakeLists.txt`. What it does: a case in `scene/intern/sdf_program.cc` (new step? an `OP_*` in `sdf.hh`, the GLSL file, `sdf::evaluate` and the shader's `map()`). The Add Modifier panel finds it by itself. |
 | Shape | A `PRIM_*` number in `sdf/sdf.hh`, the formula in `sdf/glsl/sdf_library.glsl`, a case in `sdf/intern/sdf.cc`. New file `scene/shapes/<name>.cc`, add it to `shapes.hh`, `register_shapes()` and `scene/CMakeLists.txt`. |
 | Editor type | New folder `editors/space_<name>/` with an `Editor` subclass and `register_type()`. Add it to `editors/CMakeLists.txt` and one line in `app/register.cc`. |
-| Operator | An `OperatorType` in the module it belongs to, `register_operator()`. |
+| Operator | An `OperatorType` in the module it belongs to, `register_operator()`. Changes the scene → `undo = true`. Has values worth adjusting after → `redo = true`. |
+| Viewport tool | A line in `TOOLS` in `editors/space_view3d/space_view3d.cc` (id, label, gizmo parts). |
 | Menu item | Add the operator id to the menu's list (with args and a label if needed). |
 | Hotkey | `keymap("Window").add_key(...)`, or the editor's keymap. |
 | Preference | A field in `Preferences` + a line in `prefs::describe()`. |

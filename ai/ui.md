@@ -32,7 +32,7 @@ widgets in `src/ui/`. How it is coded: [code-structure.md](code-structure.md).
 | **Workspace** | A named layout, shown as a tab ("Layout"). |
 | **Screen** | The layout of one workspace: everything below the top bar. |
 | **Area** | One rectangle. Areas never overlap and always fill the screen. |
-| **Region** | Part of an area: header and main. Later toolbar (T) and sidebar (N). |
+| **Region** | Part of an area: header and main. The viewport's toolbar sits over its main part for now. Later sidebar (N). |
 | **Editor** | What an area shows. Any area can show any editor. |
 
 ## Areas
@@ -68,7 +68,41 @@ The layout is our own code. ImGui only draws inside areas. ImGui docking is not 
 - Middle mouse orbits, Shift+middle pans, wheel zooms, Numpad `.` (or `.`) frames. **Works.**
   Numpad views later. Details: [rendering.md](rendering.md), "Viewport camera".
 - Draws grid and axes, selected objects tinted orange. Later: light icons, selection outline.
-- Later: G/R/S and gizmos, as one modal operator = one undo step.
+
+**Toolbar and gizmos** (Blender's T region and transform gizmo). **Works.**
+
+```
+┌────────────┐
+│ Select     │   default: no gizmo
+│ Move       │   arrows along global X Y Z
+│ Rotate     │   a ring around each axis
+│ Scale      │   short lines with small cubes
+│ Transform  │   all three
+└────────────┘
+```
+
+- The tool only picks the gizmo. Clicking off a handle selects, with every tool.
+- Press on a handle and drag: move / rotate / scale along that global axis. Release confirms,
+  right click cancels (all back). X red, Y green, Z blue; the handle under the mouse lights up.
+- G / R / S: the same in the view plane, following the mouse. Click or Enter confirms,
+  right click or Esc cancels.
+- Code: tools `TOOLS` in `space_view3d.cc`, gizmo in `view3d_gizmo.cc`, operators in
+  `editors/transform/transform_ops.cc`. A new tool = one line in `TOOLS`.
+- Later: X / Y / Z keys while moving, typing a number, local orientation, a tool hotkey (W).
+
+**Adjust Last Operation** (bottom left, as in Blender). **Works.**
+
+```
+Move  ─────► [Move] moved, panel shows   ▾ Move  X 1.2  Y 0  Z 0
+             change X to 2 in the panel    still one undo step "Move"
+             deselect                      new step "Select", panel goes away
+Ctrl+Z ────► selection back                Ctrl+Z again: back to before the move
+```
+
+- Shown for operators with `redo = true` (Move, Rotate, Scale), in the area they ran in.
+- A change there undoes the step and runs the operator again with the new values
+  (`WindowManager::repeat_last`). It replaces the step; it never adds one.
+- Any other undo step (select, delete, a value in Properties) or Ctrl+Z hides it.
 
 ### Outliner — `editors/space_outliner/`
 

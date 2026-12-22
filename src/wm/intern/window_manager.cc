@@ -17,6 +17,7 @@ static const char *TOPBAR_TYPE = "TOPBAR";
 WindowManager::WindowManager(scene::Document &doc, prefs::Preferences &prefs)
     : doc_(doc), prefs_(prefs)
 {
+  undo_.reset(doc_.scene);
 }
 
 WindowManager::~WindowManager()
@@ -147,6 +148,9 @@ void WindowManager::handle_event(const Event &e)
   if (platform::is_mouse_event(e)) {
     mouse_ = e.mouse;
   }
+  if (e.type == EventType::MouseUp) {
+    undo_merge_key_.clear(); /* A drag ended: the next change is a new undo step. */
+  }
 
   Window &win = *windows_.front(); /* TODO: the window the event belongs to. */
   Area *area = area_at(win, mouse_);
@@ -163,10 +167,11 @@ void WindowManager::handle_event(const Event &e)
         return;
       }
       if (r != Result::PassThrough) { /* Finished or Cancelled: the modal operator ends. */
-        if (r == Result::Finished && modal_.type->undo) {
-          undo_.push(doc_.scene, modal_.type->label);
-        }
+        const Modal ended = std::move(modal_);
         modal_ = {};
+        if (r == Result::Finished) {
+          operator_finished(*ended.type, ended.args, mctx.area);
+        }
         return;
       }
     }
@@ -247,6 +252,15 @@ Result WindowManager::run_operator(const std::string &id, props::Values args)
   return call_operator(*ot, ctx, args, nullptr);
 }
 
+Result WindowManager::invoke_operator(const std::string &id,
+                                      Context &ctx,
+                                      props::Values args,
+                                      const Event &e)
+{
+  const OperatorType *ot = find_operator(id);
+  return ot ? call_operator(*ot, ctx, args, &e) : Result::Cancelled;
+}
+
 Result WindowManager::call_operator(const OperatorType &ot,
                                     Context &ctx,
                                     props::Values &args,
@@ -273,12 +287,55 @@ Result WindowManager::call_operator(const OperatorType &ot,
     }
   }
   if (r == Result::Finished) {
-    if (ot.undo) {
-      undo_.push(doc_.scene, ot.label);
-    }
-    redraw_frames_ = FRAMES_AFTER_EVENT;
+    operator_finished(ot, args, ctx.area);
   }
   return r;
+}
+
+void WindowManager::operator_finished(const OperatorType &ot, const props::Values &args, Area *area)
+{
+  redraw_frames_ = FRAMES_AFTER_EVENT;
+  if (!ot.undo) {
+    return;
+  }
+  /* A number field being dragged runs "props.set" every frame: one undo step per drag. */
+  const std::string key = ot.id + ":" + args.get<std::string>("path");
+  const bool merge = !undo_merge_key_.empty() && key == undo_merge_key_;
+  undo_merge_key_ = ui::dragging_widget() ? key : std::string();
+  undo_.push(doc_.scene, ot.label, merge);
+  last_op_ = {&ot, args, area ? area->id : 0};
+}
+
+void WindowManager::reset_undo()
+{
+  last_op_ = {};
+  undo_.reset(doc_.scene);
+}
+
+bool WindowManager::undo()
+{
+  last_op_ = {};
+  return undo_.undo(doc_.scene);
+}
+
+bool WindowManager::redo()
+{
+  last_op_ = {};
+  return undo_.redo(doc_.scene);
+}
+
+bool WindowManager::repeat_last(Context &ctx)
+{
+  if (!last_op_.type || !last_op_.type->exec || !undo_.undo(doc_.scene)) {
+    return false;
+  }
+  /* The scene is as it was before the operator ran (selection too). Run it with the new args. */
+  if (last_op_.type->exec(ctx, last_op_.args) != Result::Finished) {
+    undo_.redo(doc_.scene); /* Did not work: keep what was there. */
+    return false;
+  }
+  undo_.push(doc_.scene, last_op_.type->label); /* Replaces the old step: it was undone. */
+  return true;
 }
 
 void WindowManager::run_queued()
@@ -394,10 +451,34 @@ void WindowManager::draw_area(Window &win, Area &area)
       ui::centered_label("Unknown editor type: " + area.editor_type);
     }
     ui::end_region();
+    draw_last_operator_panel(area);
   }
 
   area.needs_redraw = false;
   current_area_ = nullptr;
+}
+
+/* Blender's "Adjust Last Operation" panel: bottom left of the area the operator ran in. */
+void WindowManager::draw_last_operator_panel(Area &area)
+{
+  const OperatorType *ot = last_op_.type;
+  if (!ot || !ot->redo || last_op_.area_id != area.id || modal_.type) {
+    return;
+  }
+  if (ui::begin_overlay_panel(("##last_op" + std::to_string(area.id)).c_str(), area.main, ot->label)) {
+    for (const props::PropertyDesc &desc : ot->args.props) {
+      if (!desc.shown(nullptr)) {
+        continue;
+      }
+      const props::Value *found = last_op_.args.find(desc.id);
+      props::Value value = found ? *found : desc.default_value;
+      if (ui::property(desc, value)) {
+        last_op_.args.set(desc.id, props::clamp(desc, value));
+        run_operator("screen.redo_last"); /* Queued: runs right after this frame. */
+      }
+    }
+  }
+  ui::end_overlay_panel();
 }
 
 void WindowManager::draw_editor_type_button(Context &ctx, Area &area)

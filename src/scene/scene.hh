@@ -27,6 +27,7 @@ struct Collection {
 struct Selection {
   std::set<ObjectId> selected;
   ObjectId active = base::NO_ID; /* The one selected last. The Properties editor shows it. */
+  bool operator==(const Selection &) const = default;
 };
 
 struct World {
@@ -64,6 +65,9 @@ bool remove_object(Scene &scene, ObjectId id);
 ObjectId duplicate_object(Scene &scene, ObjectId id);
 Object *find_object(Scene &scene, ObjectId id);
 const Object *find_object(const Scene &scene, ObjectId id);
+/** Give the object a new location, rotation and scale (scale kept inside 0.001..1000, as the
+ * Properties editor keeps it). False when the object does not exist. */
+bool set_transform(Scene &scene, ObjectId id, const Transform &transform);
 
 /* ------------------------------------------------------------------------------------------ */
 /* Names. Object names are unique in the scene, so they can name an object to the user (e.g. the

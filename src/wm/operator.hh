@@ -22,6 +22,11 @@ struct OperatorType {
   std::string description; /* Tooltip. */
   props::StructDesc args;  /* Its inputs. */
   bool undo = false;       /* Push one undo step when it finishes. */
+  /** After it finishes, show its args in the "Adjust Last Operation" panel (bottom left of the
+   * area it ran in, as Blender's). Changing a value there undoes the step and runs exec() again
+   * with the new args: still one undo step. Needs undo = true and an exec that only reads args.
+   * Args with a `visible` that returns false are not shown (Blender's hidden properties). */
+  bool redo = false;
   /** While modal: get an EventType::Timer event every frame, with Event::dt. For things that
    * move while a key is held (fly mode); without it the main loop sleeps between events. */
   bool modal_timer = false;

@@ -9,6 +9,7 @@
 
 #include "base/json.hh"
 #include "base/math.hh"
+#include "base/rect.hh"
 
 namespace editors::view3d {
 
@@ -46,6 +47,16 @@ struct ViewportCamera {
 
   base::mat4 view_matrix() const;
   base::mat4 projection(float aspect) const;
+
+  /* Screen ↔ world, for a viewport drawn into `rect` (window units). */
+
+  /** Where world point `p` is on screen. False when it is behind the camera. */
+  bool to_screen(base::vec3 p, const base::Rect &rect, base::vec2 &out) const;
+  /** The direction of the ray from the camera through `mouse`. */
+  base::vec3 ray(const base::Rect &rect, base::vec2 mouse) const;
+  /** Metres per pixel at the depth of `p`: moving the mouse one pixel moves a thing there this
+   * much (pan, moving objects, gizmo size). */
+  float pixel_size(base::vec3 p, const base::Rect &rect) const;
 
   base::json save() const;
   void load(const base::json &state);

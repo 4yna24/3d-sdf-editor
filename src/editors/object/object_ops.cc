@@ -32,23 +32,28 @@ static bool has_objects(const Context &ctx)
 /* Selection. */
 
 /* Select one object, or clear the selection when `id` is 0.
- * The Outliner runs it on click; the viewport will run it after picking (roadmap 6),
- * so both always behave the same. */
+ * The Outliner runs it on click, the viewport after picking, so both behave the same.
+ * A selection change is an undo step, as in Blender; no change, no step. */
 static void register_select()
 {
   OperatorType ot;
   ot.id = "object.select";
   ot.label = "Select";
   ot.description = "Select an object (Shift: add to the selection)";
+  ot.undo = true;
   ot.args.add_int("id", "Object", base::NO_ID);
   ot.args.add_bool("extend", "Extend", false);
   ot.exec = [](Context &ctx, props::Values &args) {
+    const scene::Selection before = ctx.scene().selection;
     const auto id = scene::ObjectId(args.get<int>("id"));
     if (id == base::NO_ID) {
       scene::deselect_all(ctx.scene());
     }
     else {
       scene::select(ctx.scene(), id, args.get<bool>("extend"));
+    }
+    if (ctx.scene().selection == before) {
+      return Result::Cancelled;
     }
     ctx.notify({Category::Selection});
     return Result::Finished;
@@ -62,6 +67,7 @@ static void register_deselect()
   ot.id = "object.deselect";
   ot.label = "Deselect";
   ot.description = "Take the object out of the selection";
+  ot.undo = true;
   ot.args.add_int("id", "Object", base::NO_ID);
   ot.exec = [](Context &ctx, props::Values &args) {
     const auto id = scene::ObjectId(args.get<int>("id"));

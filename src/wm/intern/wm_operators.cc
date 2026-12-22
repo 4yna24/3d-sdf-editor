@@ -28,7 +28,7 @@ static void register_undo()
   ot.label = "Undo";
   ot.poll = [](const Context &ctx) { return ctx.wm.undo_stack().can_undo(); };
   ot.exec = [](Context &ctx, props::Values &) {
-    if (!ctx.wm.undo_stack().undo(ctx.scene())) {
+    if (!ctx.wm.undo()) {
       return Result::Cancelled;
     }
     ctx.notify({Category::All});
@@ -44,7 +44,7 @@ static void register_redo()
   ot.label = "Redo";
   ot.poll = [](const Context &ctx) { return ctx.wm.undo_stack().can_redo(); };
   ot.exec = [](Context &ctx, props::Values &) {
-    if (!ctx.wm.undo_stack().redo(ctx.scene())) {
+    if (!ctx.wm.redo()) {
       return Result::Cancelled;
     }
     ctx.notify({Category::All});
@@ -53,14 +53,31 @@ static void register_redo()
   register_operator(std::move(ot));
 }
 
-/* Change any value by its path. Every number field in the UI runs this, so redraws (and later
- * undo and scripting) are written once, here.
- * TODO(roadmap 3): undo. Dragging runs this every frame, so it must make one step on release. */
+/* The Adjust Last Operation panel changed a value: run the last operator again with it. */
+static void register_redo_last()
+{
+  OperatorType ot;
+  ot.id = "screen.redo_last";
+  ot.label = "Adjust Last Operation";
+  ot.exec = [](Context &ctx, props::Values &) {
+    if (!ctx.wm.repeat_last(ctx)) {
+      return Result::Cancelled;
+    }
+    ctx.notify({Category::All});
+    return Result::Finished;
+  };
+  register_operator(std::move(ot));
+}
+
+/* Change any value by its path. Every number field in the UI runs this, so redraws, undo (and
+ * later scripting) are written once, here. Dragging runs it every frame; wm merges those into
+ * one undo step (WindowManager::operator_finished). */
 static void register_props_set()
 {
   OperatorType ot;
   ot.id = "props.set";
   ot.label = "Set Value";
+  ot.undo = true;
   ot.args.add_string("path", "Path");
   ot.exec = [](Context &ctx, props::Values &args) {
     const props::Value *value = args.find("value");
@@ -84,6 +101,7 @@ void register_types()
   register_quit();
   register_undo();
   register_redo();
+  register_redo_last();
   register_props_set();
 
   Keymap &km = keymap("Window");
