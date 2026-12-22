@@ -233,6 +233,21 @@ bool empty_space(const char *id)
   return item_clicked();
 }
 
+void open_popup(const char *id)
+{
+  ImGui::OpenPopup(id); /* ImGui places it at the mouse. */
+}
+
+bool begin_popup(const char *id)
+{
+  return ImGui::BeginPopup(id);
+}
+
+void end_popup()
+{
+  ImGui::EndPopup();
+}
+
 bool begin_context_menu()
 {
   return ImGui::BeginPopupContextItem();
@@ -387,7 +402,11 @@ static int g_overlay_hovered_frame = -1;
 bool begin_overlay_panel(const char *id, const base::Rect &rect, const std::string &title)
 {
   const float margin = 8.0f;
+  /* A fixed width, as Blender's: number fields fill the width, so a panel sized to its content
+   * would shrink them to nothing. The height follows the content. */
+  const float width = std::min(ImGui::GetFontSize() * 20.0f, rect.w - 2.0f * margin);
   ImGui::SetNextWindowPos({rect.x + margin, rect.y + rect.h - margin}, ImGuiCond_Always, {0.0f, 1.0f});
+  ImGui::SetNextWindowSizeConstraints({width, 0.0f}, {width, FLT_MAX});
   ImGui::Begin(id,
                nullptr,
                ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |

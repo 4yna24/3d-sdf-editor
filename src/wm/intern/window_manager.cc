@@ -5,6 +5,7 @@
 #include "base/log.hh"
 #include "ui/widgets.hh"
 #include "wm/keymap.hh"
+#include "wm/menu.hh"
 
 namespace wm {
 
@@ -407,6 +408,7 @@ void WindowManager::draw(Window &win)
   if (screen) {
     screen->for_each_area([&](Area &area) { draw_area(win, area); });
   }
+  draw_popup_menu(win);
 
   /* Resize cursor over area edges (kept while dragging one). */
   if (!modal_.type) {
@@ -456,6 +458,34 @@ void WindowManager::draw_area(Window &win, Area &area)
 
   area.needs_redraw = false;
   current_area_ = nullptr;
+}
+
+void WindowManager::call_menu(const std::string &menu_id)
+{
+  popup_menu_ = {menu_id, current_area_ ? current_area_->id : 0, false};
+  redraw_frames_ = FRAMES_AFTER_EVENT;
+}
+
+/* The menu of call_menu(): its title, then its items, as Blender's Shift+A menu. */
+void WindowManager::draw_popup_menu(Window &win)
+{
+  const MenuType *menu = popup_menu_.id.empty() ? nullptr : find_menu(popup_menu_.id);
+  if (!menu) {
+    return;
+  }
+  const char *popup_id = "##popup_menu";
+  if (!popup_menu_.opened) {
+    ui::open_popup(popup_id);
+    popup_menu_.opened = true;
+  }
+  if (!ui::begin_popup(popup_id)) {
+    popup_menu_ = {}; /* Closed: an item was picked, or a click outside. */
+    return;
+  }
+  Context ctx = context(&win, find_area(win, popup_menu_.area_id));
+  ui::menu_heading(menu->label);
+  draw_menu_items(ctx, menu->id);
+  ui::end_popup();
 }
 
 /* Blender's "Adjust Last Operation" panel: bottom left of the area the operator ran in. */

@@ -53,6 +53,20 @@ static void register_redo()
   register_operator(std::move(ot));
 }
 
+/* Open a menu at the mouse. Blender's name; Shift+A in the viewport runs it for the Add menu. */
+static void register_call_menu()
+{
+  OperatorType ot;
+  ot.id = "wm.call_menu";
+  ot.label = "Call Menu";
+  ot.args.add_string("name", "Menu");
+  ot.exec = [](Context &ctx, props::Values &args) {
+    ctx.wm.call_menu(args.get<std::string>("name"));
+    return Result::Finished;
+  };
+  register_operator(std::move(ot));
+}
+
 /* The Adjust Last Operation panel changed a value: run the last operator again with it. */
 static void register_redo_last()
 {
@@ -102,6 +116,7 @@ void register_types()
   register_undo();
   register_redo();
   register_redo_last();
+  register_call_menu();
   register_props_set();
 
   Keymap &km = keymap("Window");

@@ -1,8 +1,9 @@
 /* Move, rotate and scale the selected objects: Blender's transform.translate, transform.rotate
  * and transform.resize.
  *
- *   G / R / S           start in the view: the mouse moves, turns or scales in the screen plane
- *   a gizmo handle      start along one global axis (the gizmo sets "constraint")
+ *   G / R / S           start free: the mouse moves, turns or scales in the screen plane
+ *   a gizmo handle      start locked to one axis (the gizmo sets "constraint")
+ *   X / Y / Z           while running: lock to that axis of the orientation; again: unlock
  *   mouse move          updates live
  *   left click, Enter   confirm. Started by dragging a gizmo: releasing the button confirms.
  *   right click, Esc    cancel: everything goes back to where it was
@@ -10,8 +11,12 @@
  * Confirmed = one undo step, and the values show in the Adjust Last Operation panel (bottom left).
  * Changing them there runs exec() again on the state before (wm: repeat_last), still one step.
  *
- * invoke() and modal() only turn the mouse into args (value, or angle + axis). exec() and the
- * live update both apply those args the same way, so the panel gives exactly what the mouse did. */
+ * invoke() and modal() only turn the mouse into args. exec() and the live update both apply
+ * those args the same way, so the panel gives exactly what the mouse did.
+ *
+ * Orientation: the args hold numbers *in the orientation's axes* (Move X = along the
+ * orientation's X). Changing the orientation in the panel reads the same numbers along the new
+ * axes, as Blender does. */
 
 #include "editors/transform/transform_ops.hh"
 
@@ -29,6 +34,57 @@ namespace editors::transform {
 using namespace wm;
 using view3d::ViewportCamera;
 
+/* ------------------------------------------------------------------------------------------ */
+/* Orientations: which directions X, Y and Z mean. Blender has Global, Local, Normal, Gimbal,
+ * View, Cursor, Parent. A new one = one line here; the panel's Orientation buttons are built
+ * from this list. */
+
+/** What an orientation may use to make its axes. */
+struct OrientationInput {
+  const scene::Scene &scene;
+  base::vec3 view_right; /* The viewport camera when the transform started. */
+  base::vec3 view_up;
+};
+
+struct Orientation {
+  const char *id;
+  const char *label;
+  const char *tooltip;
+  /** The X, Y, Z directions in world space, as the matrix's columns. */
+  base::mat3 (*axes)(const OrientationInput &);
+};
+
+static const Orientation ORIENTATIONS[] = {
+    {"GLOBAL", "Global", "The scene's X, Y and Z",
+     [](const OrientationInput &) { return base::mat3(1.0f); }},
+    {"VIEW", "View", "X right, Y up on the screen, Z toward you",
+     [](const OrientationInput &in) {
+       return base::mat3(in.view_right, in.view_up, glm::cross(in.view_right, in.view_up));
+     }},
+};
+
+static std::vector<props::EnumItem> orientation_items()
+{
+  std::vector<props::EnumItem> items;
+  for (const Orientation &o : ORIENTATIONS) {
+    items.push_back({o.id, o.label, o.tooltip});
+  }
+  return items;
+}
+
+static base::mat3 orientation_axes(const scene::Scene &scene, const props::Values &args)
+{
+  const int count = int(std::size(ORIENTATIONS));
+  const int i = glm::clamp(args.get<int>("orient_type"), 0, count - 1);
+  /* No view saved (run from a script): a front view. */
+  const OrientationInput in{scene,
+                            args.get<base::vec3>("view_right", {1.0f, 0.0f, 0.0f}),
+                            args.get<base::vec3>("view_up", {0.0f, 0.0f, 1.0f})};
+  return ORIENTATIONS[i].axes(in);
+}
+
+/* ------------------------------------------------------------------------------------------ */
+
 enum class Mode { Translate, Rotate, Resize };
 
 struct Original {
@@ -39,16 +95,32 @@ struct Original {
 /* What a running transform remembers between events. Only one modal operator runs at a time,
  * so one is enough (Blender keeps this in op->customdata). */
 struct Running {
+  bool active = false;
   std::vector<Original> objects;
   base::vec3 center{0.0f};
-  ViewportCamera camera; /* As it was at the start. */
-  base::Rect rect;       /* The viewport, window units. */
+  base::mat3 axes{1.0f};  /* The orientation's axes. */
+  int constraint = -1;    /* The locked axis, -1 = free. Mirrors the "constraint" arg. */
+  ViewportCamera camera;  /* As it was at the start. */
+  base::Rect rect;        /* The viewport, window units. */
   base::vec2 mouse_start{0.0f};
+  base::vec2 mouse_last{0.0f};
   base::vec2 center_screen{0.0f};
   float last_angle = 0.0f; /* Rotate: the mouse angle last time, and the total so far, so */
   float angle = 0.0f;      /* turning more than half a circle works. */
 };
 static Running g_running;
+
+bool constraint_line(base::vec3 &point, base::vec3 &direction, int &axis)
+{
+  const Running &r = g_running;
+  if (!r.active || r.constraint < 0) {
+    return false;
+  }
+  point = r.center;
+  direction = r.axes[r.constraint];
+  axis = r.constraint;
+  return true;
+}
 
 static std::vector<Original> selected_objects(const scene::Scene &scene)
 {
@@ -69,13 +141,6 @@ static base::vec3 median(const std::vector<Original> &objects)
     sum += o.transform.location;
   }
   return objects.empty() ? sum : sum / float(objects.size());
-}
-
-static base::vec3 axis_vector(int axis)
-{
-  base::vec3 a{0.0f};
-  a[axis] = 1.0f;
-  return a;
 }
 
 /* Euler XYZ angles (as scene::matrix() uses them) → rotation matrix, and back. */
@@ -101,14 +166,15 @@ static void apply(scene::Scene &scene,
                   const props::Values &args)
 {
   const base::vec3 center = median(objects);
+  const base::mat3 axes = orientation_axes(scene, args);
   for (const Original &o : objects) {
     scene::Transform t = o.transform;
     switch (mode) {
       case Mode::Translate:
-        t.location += args.get<base::vec3>("value");
+        t.location += axes * args.get<base::vec3>("value");
         break;
       case Mode::Rotate: {
-        const base::vec3 axis = args.get<base::vec3>("axis", {0.0f, 0.0f, 1.0f});
+        const base::vec3 axis = axes * args.get<base::vec3>("axis", {0.0f, 0.0f, 1.0f});
         if (glm::length(axis) < 1e-6f) {
           break;
         }
@@ -119,7 +185,8 @@ static void apply(scene::Scene &scene,
         break;
       }
       case Mode::Resize: {
-        /* Per axis on the object's own scale, so a turned object never gets sheared. */
+        /* Per axis on the object's own scale, so a turned object never gets sheared.
+         * TODO(later): scale along the orientation's axes (needs Local first). */
         const base::vec3 s = args.get<base::vec3>("value", base::vec3(1.0f));
         t.location = center + s * (t.location - center);
         t.scale *= s;
@@ -135,16 +202,18 @@ static float screen_angle(base::vec2 v)
   return std::atan2(v.y, v.x);
 }
 
-/* The mouse at `mouse` → the args. */
+/* The mouse at `mouse` → the args, in the orientation's axes. */
 static void update_args(Mode mode, props::Values &args, base::vec2 mouse)
 {
   Running &r = g_running;
+  r.mouse_last = mouse;
   const ViewportCamera &camera = r.camera;
-  const int axis = args.get<int>("constraint", -1);
-  /* The axis on screen: pixels per metre along it. */
+  const int axis = r.constraint;
+  const base::mat3 to_orientation = glm::transpose(r.axes); /* World → orientation. */
+  /* The locked axis on screen: pixels per metre along it. */
   base::vec2 axis_screen{0.0f};
   base::vec2 tip;
-  if (axis >= 0 && camera.to_screen(r.center + axis_vector(axis), r.rect, tip)) {
+  if (axis >= 0 && camera.to_screen(r.center + r.axes[axis], r.rect, tip)) {
     axis_screen = tip - r.center_screen;
   }
   const float axis_len2 = glm::dot(axis_screen, axis_screen);
@@ -152,15 +221,15 @@ static void update_args(Mode mode, props::Values &args, base::vec2 mouse)
   switch (mode) {
     case Mode::Translate: {
       const base::vec2 d = mouse - r.mouse_start;
-      base::vec3 value{0.0f};
+      base::vec3 world{0.0f};
       if (axis < 0) { /* In the screen plane, so the object stays under the mouse. */
         const float px = camera.pixel_size(r.center, r.rect);
-        value = camera.right() * (d.x * px) - camera.up() * (d.y * px);
+        world = camera.right() * (d.x * px) - camera.up() * (d.y * px);
       }
       else if (axis_len2 > 1e-6f) { /* Along the axis: the part of the mouse move along it. */
-        value = axis_vector(axis) * (glm::dot(d, axis_screen) / axis_len2);
+        world = r.axes[axis] * (glm::dot(d, axis_screen) / axis_len2);
       }
-      args.set("value", value);
+      args.set("value", to_orientation * world);
       break;
     }
     case Mode::Rotate: {
@@ -169,10 +238,10 @@ static void update_args(Mode mode, props::Values &args, base::vec2 mouse)
       const float a = screen_angle(mouse - r.center_screen);
       r.angle += std::remainder(a - r.last_angle, 2.0f * float(M_PI));
       r.last_angle = a;
-      const base::vec3 rot_axis = axis < 0 ? camera.forward() : axis_vector(axis);
-      const float sign = glm::dot(rot_axis, camera.forward()) < 0.0f ? -1.0f : 1.0f;
+      const base::vec3 world_axis = axis < 0 ? camera.forward() : r.axes[axis];
+      const float sign = glm::dot(world_axis, camera.forward()) < 0.0f ? -1.0f : 1.0f;
       args.set("angle", r.angle * sign);
-      args.set("axis", rot_axis);
+      args.set("axis", to_orientation * world_axis);
       break;
     }
     case Mode::Resize: {
@@ -193,8 +262,9 @@ static void update_args(Mode mode, props::Values &args, base::vec2 mouse)
   }
 }
 
-static Result changed(Context &ctx)
+static Result finish(Context &ctx)
 {
+  g_running.active = false;
   ctx.doc.modified = true;
   ctx.notify({Category::Object, Action::Changed});
   return Result::Finished;
@@ -202,6 +272,7 @@ static Result changed(Context &ctx)
 
 static Result cancel(Context &ctx)
 {
+  g_running.active = false;
   for (const Original &o : g_running.objects) {
     scene::set_transform(ctx.scene(), o.id, o.transform);
   }
@@ -216,7 +287,9 @@ static Result transform_exec(Mode mode, Context &ctx, props::Values &args)
     return Result::Cancelled;
   }
   apply(ctx.scene(), mode, objects, args);
-  return changed(ctx);
+  ctx.doc.modified = true;
+  ctx.notify({Category::Object, Action::Changed});
+  return Result::Finished;
 }
 
 static Result transform_invoke(Mode mode, Context &ctx, props::Values &args, const Event &e)
@@ -226,10 +299,17 @@ static Result transform_invoke(Mode mode, Context &ctx, props::Values &args, con
   if (!camera || objects.empty()) {
     return Result::Cancelled;
   }
+  /* Saved, so the View orientation means this view even when the panel runs it again later. */
+  args.set("view_right", camera->right());
+  args.set("view_up", camera->up());
+
   Running &r = g_running;
   r = {};
+  r.active = true;
   r.center = median(objects);
   r.objects = std::move(objects);
+  r.axes = orientation_axes(ctx.scene(), args);
+  r.constraint = args.get<int>("constraint", -1);
   r.camera = *camera;
   r.rect = ctx.area->main;
   /* A key event has no mouse position of its own. */
@@ -242,26 +322,40 @@ static Result transform_invoke(Mode mode, Context &ctx, props::Values &args, con
   return Result::Running;
 }
 
+/* X / Y / Z while running: lock to that axis; the same key again unlocks. */
+static int axis_key(Key key)
+{
+  switch (key) {
+    case Key::X: return 0;
+    case Key::Y: return 1;
+    case Key::Z: return 2;
+    default: return -1;
+  }
+}
+
 static Result transform_modal(Mode mode, Context &ctx, props::Values &args, const Event &e)
 {
+  const auto update = [&](base::vec2 mouse) {
+    update_args(mode, args, mouse);
+    apply(ctx.scene(), mode, g_running.objects, args);
+    ctx.notify({Category::Object, Action::Changed});
+  };
   const bool release_confirm = args.get<bool>("release_confirm");
   switch (e.type) {
     case EventType::MouseMove:
-      update_args(mode, args, e.mouse);
-      apply(ctx.scene(), mode, g_running.objects, args);
-      ctx.notify({Category::Object, Action::Changed});
+      update(e.mouse);
       return Result::Running;
     case EventType::MouseDown:
       if (e.button == MouseButton::Right) {
         return cancel(ctx);
       }
       if (e.button == MouseButton::Left && !release_confirm) {
-        return changed(ctx);
+        return finish(ctx);
       }
       return Result::Running;
     case EventType::MouseUp:
       if (e.button == MouseButton::Left && release_confirm) {
-        return changed(ctx);
+        return finish(ctx);
       }
       return Result::Running;
     case EventType::KeyDown:
@@ -269,7 +363,12 @@ static Result transform_modal(Mode mode, Context &ctx, props::Values &args, cons
         return cancel(ctx);
       }
       if (e.key == Key::Enter) {
-        return changed(ctx);
+        return finish(ctx);
+      }
+      if (const int axis = axis_key(e.key); axis >= 0 && !e.repeat) {
+        g_running.constraint = g_running.constraint == axis ? -1 : axis;
+        args.set("constraint", g_running.constraint);
+        update(g_running.mouse_last);
       }
       return Result::Running;
     default:
@@ -281,10 +380,13 @@ static void register_mode(Mode mode, OperatorType ot)
 {
   ot.undo = true;
   ot.redo = true;
-  /* Set by whoever starts it (the gizmo); not shown in the Adjust Last Operation panel. */
+  ot.args.add_enum("orient_type", "Orientation", orientation_items(), 0);
+  /* Set when it starts; not shown in the Adjust Last Operation panel. */
   const auto hidden = [](const void *) { return false; };
-  ot.args.add_int("constraint", "Constraint Axis", -1).set_visible(hidden); /* -1 = view, 0..2 = X, Y, Z */
+  ot.args.add_int("constraint", "Constraint Axis", -1).set_visible(hidden); /* -1 = free, 0..2 = X, Y, Z */
   ot.args.add_bool("release_confirm", "Confirm on Release", false).set_visible(hidden);
+  ot.args.add_vec3("view_right", "View Right", {1.0f, 0.0f, 0.0f}).set_visible(hidden);
+  ot.args.add_vec3("view_up", "View Up", {0.0f, 0.0f, 1.0f}).set_visible(hidden);
   ot.poll = [](const Context &ctx) { return !ctx.doc.scene.selection.selected.empty(); };
   ot.exec = [mode](Context &ctx, props::Values &args) { return transform_exec(mode, ctx, args); };
   ot.invoke = [mode](Context &ctx, props::Values &args, const Event &e) {
@@ -302,7 +404,7 @@ void register_operators()
     OperatorType ot;
     ot.id = "transform.translate";
     ot.label = "Move";
-    ot.description = "Move the selected objects";
+    ot.description = "Move the selected objects (X / Y / Z while moving: lock to an axis)";
     ot.args.add_vec3("value", "Move", base::vec3(0.0f)).set_unit(props::Unit::Length);
     register_mode(Mode::Translate, std::move(ot));
   }
@@ -310,7 +412,7 @@ void register_operators()
     OperatorType ot;
     ot.id = "transform.rotate";
     ot.label = "Rotate";
-    ot.description = "Rotate the selected objects around their middle";
+    ot.description = "Rotate the selected objects around their middle (X / Y / Z: lock to an axis)";
     ot.args.add_float("angle", "Angle", 0.0f).set_unit(props::Unit::Angle);
     ot.args.add_vec3("axis", "Axis", {0.0f, 0.0f, 1.0f}).range(-1.0f, 1.0f);
     register_mode(Mode::Rotate, std::move(ot));
@@ -319,7 +421,7 @@ void register_operators()
     OperatorType ot;
     ot.id = "transform.resize";
     ot.label = "Scale";
-    ot.description = "Scale the selected objects around their middle";
+    ot.description = "Scale the selected objects around their middle (X / Y / Z: lock to an axis)";
     ot.args.add_vec3("value", "Scale", base::vec3(1.0f)).range(0.0f, 1000.0f);
     register_mode(Mode::Resize, std::move(ot));
   }

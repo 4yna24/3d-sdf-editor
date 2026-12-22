@@ -24,7 +24,9 @@ Each module is one folder in `src/`. Inside it:
 | Fly mode keys and speed | [editors/space_view3d/view3d_fly.cc](../src/editors/space_view3d/view3d_fly.cc) |
 | The tools in the viewport toolbar (Select, Move, ...) | [editors/space_view3d/space_view3d.cc](../src/editors/space_view3d/space_view3d.cc), `TOOLS` |
 | How gizmo handles look, their size, colors | [editors/space_view3d/view3d_gizmo.cc](../src/editors/space_view3d/view3d_gizmo.cc) |
-| How G / R / S and gizmo drags move things, confirm, cancel | [editors/transform/transform_ops.cc](../src/editors/transform/transform_ops.cc) |
+| How G / R / S and gizmo drags move things, confirm, cancel, X/Y/Z lock | [editors/transform/transform_ops.cc](../src/editors/transform/transform_ops.cc) |
+| Transform orientations (Global, View; add more) | [editors/transform/transform_ops.cc](../src/editors/transform/transform_ops.cc), `ORIENTATIONS` |
+| Shift+A, or another menu at the mouse | `wm.call_menu` in [wm/intern/wm_operators.cc](../src/wm/intern/wm_operators.cc); the key in [space_view3d.cc](../src/editors/space_view3d/space_view3d.cc) |
 | Undo steps, the Adjust Last Operation panel | [wm/intern/window_manager.cc](../src/wm/intern/window_manager.cc) (`operator_finished`, `repeat_last`, `draw_last_operator_panel`), [wm/intern/undo.cc](../src/wm/intern/undo.cc) |
 | Orbit, pan, zoom, Frame Selected (keys, speed) | [editors/space_view3d/view3d_navigate.cc](../src/editors/space_view3d/view3d_navigate.cc) |
 | Click to select, cycling through objects behind | [editors/space_view3d/view3d_select.cc](../src/editors/space_view3d/view3d_select.cc) |
@@ -73,6 +75,8 @@ main()                                   app/main.cc
       5. draw(win)                             window_manager.cc
            screen->layout()                    wm/intern/screen.cc
            draw_area(): header + type button + editor->draw_header() + editor->draw_main()
+                        + the Adjust Last Operation panel (in the area the operator ran in)
+           draw_popup_menu()   a menu opened at the mouse (Shift+A)
            run_queued()   operators clicked in menus run here, after the frame
 ```
 
@@ -102,8 +106,8 @@ One folder per editor type (`space_*`) or operator group.
 | **space_view3d/view3d_fly.cc** | `view3d.fly`: modal operator, WASD + mouse, uses Timer events. |
 | **space_view3d/view3d_navigate.cc** | `view3d.orbit` (middle drag), `view3d.pan` (Shift+middle), `view3d.zoom` (wheel), `view3d.view_selected` (Numpad . and .). |
 | **space_view3d/view3d_select.cc** | `view3d.select`: left click → `sdf::raycast_all` → `object.select`. Click again: the object behind. |
-| **space_view3d/view3d_gizmo.cc** | The transform gizmo: handles, hit test, drawing. `view3d.gizmo`: a press on a handle starts the transform operator along that axis. |
-| **transform/transform_ops.cc** | `transform.translate/rotate/resize` (G, R, S; also started by the gizmo): modal, Enter/click confirms, right click/Esc cancels. Shown in the Adjust Last Operation panel. |
+| **space_view3d/view3d_gizmo.cc** | The transform gizmo: handles, hit test, drawing; the axis-lock line. `view3d.gizmo`: a press on a handle starts the transform operator along that axis. |
+| **transform/transform_ops.cc** | `transform.translate/rotate/resize` (G, R, S; also started by the gizmo): modal, Enter/click confirms, right click/Esc cancels, X/Y/Z locks an axis. `ORIENTATIONS` (Global, View): args are in the orientation's axes. `constraint_line()` for the viewport. Shown in the Adjust Last Operation panel. |
 | space_view3d/view3d_intern.hh | Shared inside the folder: `viewport_camera(area)`, the `register_*_operator(s)()`. |
 | **file/file_ops.cc** | `file.new` works. `file.open/save/save_as` are greyed out. Export submenu. Ctrl+N/O/S. |
 | **space_outliner/space_outliner.cc** | Collection tree sorted by name. Click selects, double click renames, right click menus (`OUTLINER_MT_*`), drag and drop, eye icon (`props.set` on `objects/<id>/visible`). `outliner.item_rename`. |
@@ -121,7 +125,7 @@ One folder per editor type (`space_*`) or operator group.
 
 | Header | Code | What is in it |
 |---|---|---|
-| **window_manager.hh** | **intern/window_manager.cc** | `WindowManager`: `run()` (also sends Timer events to a modal operator), `handle_event()`, `run_operator()`, `invoke_operator()`, `call_operator()`, `operator_finished()` (undo push, one step per drag), `undo/redo/repeat_last()`, `send_notifiers()`, `draw()`, `draw_area()`, `draw_last_operator_panel()`. |
+| **window_manager.hh** | **intern/window_manager.cc** | `WindowManager`: `run()` (also sends Timer events to a modal operator), `handle_event()`, `run_operator()`, `invoke_operator()`, `call_operator()`, `operator_finished()` (undo push, one step per drag), `undo/redo/repeat_last()`, `call_menu()`, `send_notifiers()`, `draw()`, `draw_area()`, `draw_last_operator_panel()`, `draw_popup_menu()`. |
 | **screen.hh** | **intern/screen.cc** | `Area`, `ScreenNode` (split tree), `Screen::layout/area_at/split_at`, `Workspace`, `make_split/make_area`. |
 | **editor.hh** | **intern/editor.cc** | `Editor` (base class of every editor), `EditorType`, its registry. |
 | **operator.hh** | **intern/operator.cc** | `OperatorType` (`poll/exec/invoke/modal`, `undo`, `redo` = show in the Adjust Last Operation panel, `modal_timer`), `Result`, its registry. |
@@ -129,7 +133,7 @@ One folder per editor type (`space_*`) or operator group.
 | **menu.hh** | **intern/menu.cc** | `MenuType`, `MenuItem` (operator id + args + label), `draw_menu()`, `draw_menu_items()` (right click menus). |
 | **context.hh** | **intern/context.cc** | `Context`: what every editor and operator gets. |
 | **notifier.hh** | — | `Notifier {Category, Action, id}`. |
-| **wm_operators.hh** | **intern/wm_operators.cc** | `wm.quit`, `edit.undo`, `edit.redo`, `screen.redo_last` (the panel changed a value), `props.set` (every value change), the "Window" keymap. |
+| **wm_operators.hh** | **intern/wm_operators.cc** | `wm.quit`, `edit.undo`, `edit.redo`, `screen.redo_last` (the panel changed a value), `wm.call_menu` (a menu at the mouse), `props.set` (every value change), the "Window" keymap. |
 | **undo.hh** | **intern/undo.cc** | `UndoStack`: scene copies, `reset/push` (merge)`/undo/redo`, max 64 steps. |
 | jobs.hh | — | *stub* (step 7): background jobs. |
 | tests/test_screen.cc | | Layout fills the screen; edges can be found and moved. |
@@ -158,7 +162,7 @@ One folder per editor type (`space_*`) or operator group.
 | Header | Code | What is in it |
 |---|---|---|
 | **ui.hh** | **intern/ui.cc** | `init`, `begin_frame/end_frame`, `header_height()`, `wants_mouse()`, `dragging_widget()`, `popup_open()`, cursor. |
-| **widgets.hh** | **intern/widgets.cc** | `begin_header/begin_region`, labels, `button`, `toggle`, `begin_menu/menu_item`, `begin_tree/tree_item`, `eye_toggle`, `toolbar`, `begin/end_overlay_panel`, `draw_polyline/draw_convex` (gizmos), `mouse_position`, `item_clicked/item_double_clicked`, `begin_context_menu`, `rename_field`, `drag_source/drop_target`, `empty_space`, `panel`, `begin_column`, `property()` (widget from a description). |
+| **widgets.hh** | **intern/widgets.cc** | `begin_header/begin_region`, labels, `button`, `toggle`, `begin_menu/menu_item`, `begin_tree/tree_item`, `eye_toggle`, `toolbar`, `begin/end_overlay_panel`, `open_popup/begin_popup/end_popup`, `draw_polyline/draw_convex` (gizmos), `mouse_position`, `item_clicked/item_double_clicked`, `begin_context_menu`, `rename_field`, `drag_source/drop_target`, `empty_space`, `panel`, `begin_column`, `property()` (widget from a description). |
 | **theme.hh** | **intern/theme.cc** | Colors and sizes. |
 
 ### scene — `src/scene/` (the data, no UI, no OpenGL)
@@ -197,7 +201,7 @@ One folder per editor type (`space_*`) or operator group.
 
 | File | What is in it |
 |---|---|
-| **props.hh**, **intern/props.cc** | `PropertyDesc` (name, type, range, enum `items`, `pointer_type`, `visible`, `get`/`set`), `StructDesc` + `add_member()`, `Ref` (data + description), `Values`, `clamp()`. |
+| **props.hh**, **intern/props.cc** | `PropertyDesc` (name, type, range, enum `items`, `pointer_type`, `visible`, `get`/`set`), `StructDesc` + `add_member()`, `add_enum()`, `Ref` (data + description), `Values`, `clamp()`. |
 | tests/test_props.cc | |
 
 ### gpu — `src/gpu/` (the only module that calls OpenGL)

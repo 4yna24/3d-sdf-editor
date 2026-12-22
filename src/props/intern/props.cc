@@ -39,6 +39,15 @@ PropertyDesc &StructDesc::add_vec3(std::string id, std::string label, base::vec3
   return add_raw(std::move(id), std::move(label), Type::Vec3, default_value);
 }
 
+PropertyDesc &StructDesc::add_enum(std::string id,
+                                   std::string label,
+                                   std::vector<EnumItem> items,
+                                   int default_value)
+{
+  return add_raw(std::move(id), std::move(label), Type::Enum, default_value)
+      .set_items(std::move(items));
+}
+
 const PropertyDesc *StructDesc::find(const std::string &id) const
 {
   for (const PropertyDesc &p : props) {

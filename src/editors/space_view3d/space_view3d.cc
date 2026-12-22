@@ -11,6 +11,7 @@
 #include "scene/shape_type.hh"
 #include "ui/widgets.hh"
 #include "wm/editor.hh"
+#include "wm/keymap.hh"
 #include "wm/menu.hh"
 #include "wm/operator.hh"
 #include "wm/window_manager.hh"
@@ -199,6 +200,11 @@ static void register_add_menus()
 
   wm::register_menu(
       {"VIEW3D_MT_add", "Add", {"menu:VIEW3D_MT_shape_add", "menu:VIEW3D_MT_light_add"}});
+
+  /* Shift+A: the same menu at the mouse. */
+  wm::keymap("View3D")
+      .add_key(platform::Key::A, {.shift = true}, "wm.call_menu")
+      .args.set("name", std::string("VIEW3D_MT_add"));
 }
 
 static View3DEditor *viewport_editor(wm::Area *area)

@@ -177,6 +177,8 @@ wm          run() loop ends
 | Editor type | New folder `editors/space_<name>/` with an `Editor` subclass and `register_type()`. Add it to `editors/CMakeLists.txt` and one line in `app/register.cc`. |
 | Operator | An `OperatorType` in the module it belongs to, `register_operator()`. Changes the scene → `undo = true`. Has values worth adjusting after → `redo = true`. |
 | Viewport tool | A line in `TOOLS` in `editors/space_view3d/space_view3d.cc` (id, label, gizmo parts). |
+| Transform orientation | A line in `ORIENTATIONS` in `editors/transform/transform_ops.cc` (id, label, a function that gives the X, Y, Z directions). The panel's buttons follow. |
+| Menu at the mouse (hotkey) | A keymap item running `wm.call_menu` with arg `name` = the menu id (Shift+A does this). |
 | Menu item | Add the operator id to the menu's list (with args and a label if needed). |
 | Hotkey | `keymap("Window").add_key(...)`, or the editor's keymap. |
 | Preference | A field in `Preferences` + a line in `prefs::describe()`. |

@@ -1,7 +1,7 @@
 # Guide: start here
 
 A Blender-like 3D editor where shapes are SDFs (math), not triangles.
-C++20, SDL3, OpenGL 3.3, Dear ImGui. About 4,000 lines so far.
+C++20, SDL3, OpenGL 3.3, Dear ImGui. About 11,000 lines so far.
 
 ## Which file to read
 
@@ -47,10 +47,13 @@ Roadmap steps 1, 2, 3, 5 and 6 are done; step 4 mostly.
   gizmo (arrows, rings, small cubes; X red, Y green, Z blue). Drag a handle: along that global axis,
   release confirms, right click cancels. Clicking still selects with every tool.
 - G / R / S: move, rotate, scale in the view plane, following the mouse. Click or Enter confirms,
-  right click or Esc cancels.
+  right click or Esc cancels. X / Y / Z while moving locks to that axis (a line shows it); the
+  same key again unlocks.
+- Shift+A in the viewport: the Add menu at the mouse.
 - Undo works (Ctrl+Z, Ctrl+Shift+Z): scene copies, selection changes included, as in Blender.
   A dragged number is one step. After Move / Rotate / Scale, the **Adjust Last Operation** panel
-  (bottom left) can change the values; that stays the same one undo step. Add menu: SDF ▸ 18 shapes (Inigo Quilez's formulas),
+  (bottom left) can change the values and the Orientation (Global / View); that stays the same
+  one undo step. Add menu: SDF ▸ 18 shapes (Inigo Quilez's formulas),
   Light ▸ Point, Sun. X / Delete deletes, Shift+D duplicates (viewport and Outliner).
 
 - Properties → Modifiers tab (SDF shapes): **Add Modifier** opens a panel with one column per
@@ -63,7 +66,7 @@ Roadmap steps 1, 2, 3, 5 and 6 are done; step 4 mostly.
 
 ## Only 3 files matter right now
 
-Most files are tiny stubs. To understand the program, read these three:
+Some files are still stubs (`draw/`'s mesh engine, `io/`, preferences). To understand the program, read these three:
 
 1. [src/app/main.cc](../src/app/main.cc): 40 lines. Startup in order.
 2. [src/app/register.cc](../src/app/register.cc): every module registers its things here.
@@ -91,7 +94,7 @@ Lower code never names higher code. Higher code **registers** itself at startup.
 ## What to build next
 
 One step at a time. Each step ends with a working program.
-List the stubs of a step: `grep -rn "TODO(roadmap 3" src`
+List the stubs of a step: `grep -rn "TODO(roadmap 7" src` (steps 4, 5, 7, 8, 9 still have some)
 
 ### Step 3: data, operators, undo
 
@@ -102,7 +105,7 @@ List the stubs of a step: `grep -rn "TODO(roadmap 3" src`
 | ~~Undo: store scene copies, Adjust Last Operation panel~~ (done) | [src/wm/intern/undo.cc](../src/wm/intern/undo.cc), [window_manager.cc](../src/wm/intern/window_manager.cc) |
 | ~~`select`, `rename`, collections, `set_transform`~~ (done) | [src/scene/scene.hh](../src/scene/scene.hh), [intern/scene.cc](../src/scene/intern/scene.cc) |
 | ~~`object.shape_add`, `object.light_add`, `object.delete`, `object.duplicate`, `object.rename`~~ (done). Next: `object.copy`, `object.paste` | [src/editors/object/object_ops.cc](../src/editors/object/object_ops.cc) |
-| ~~Add menu: one item per shape~~ (done). Next: Shift+A opens it at the mouse | [src/editors/space_view3d/space_view3d.cc](../src/editors/space_view3d/space_view3d.cc) |
+| ~~Add menu: one item per shape, Shift+A opens it at the mouse~~ (done) | [src/editors/space_view3d/space_view3d.cc](../src/editors/space_view3d/space_view3d.cc) |
 
 ### Step 4: Outliner and Properties
 
@@ -119,7 +122,7 @@ List the stubs of a step: `grep -rn "TODO(roadmap 3" src`
 | — | ~~Modifiers: Boolean, Round, Solidify~~ (done). Next: deform modifiers (Mirror, Array, Twist, Bend) need a point stack in the program | `scene/modifiers/`, `scene/intern/sdf_program.cc`, `sdf/` |
 | — | A simpler Boolean and a "Simple" workspace for new users. Plan: [scene.md](scene.md), "A simpler Boolean"; [ui.md](ui.md), "Simple workspace" | `scene/intern/sdf_program.cc` (`emit_join`), a new `space_layers/` |
 | 5. ~~Viewport drawing, fly camera, orbit / pan / zoom / frame~~ (done). Still: selection outline (a tint now), exact bounds for framing, numpad views, shadows | `draw/engines/raymarch/`, `editors/space_view3d/` |
-| — | ~~Toolbar, gizmos, G/R/S~~ (done). Next: X/Y/Z keys while moving, typed numbers, local orientation, Shift+D starts a move | `editors/transform/transform_ops.cc`, `editors/space_view3d/view3d_gizmo.cc` |
+| — | ~~Toolbar, gizmos, G/R/S, X/Y/Z lock, Global / View orientation~~ (done). Next: Shift+X (lock a plane), typed numbers, Local orientation, Shift+D starts a move | `editors/transform/transform_ops.cc`, `editors/space_view3d/view3d_gizmo.cc` |
 | 6. ~~Click to select, click again for the one behind~~ (done). Still: lights (by their icon) | `sdf/raycast.hh`, `editors/space_view3d/view3d_select.cc` |
 | 7. Mesh mode | `sdf/mesher.hh`, `base/thread_pool.hh`, `wm/jobs.hh`, `draw/engines/mesh/` |
 | 8. Preferences | `prefs/intern/prefs.cc`, `space_preferences/`, a second window |

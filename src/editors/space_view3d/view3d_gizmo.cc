@@ -16,6 +16,7 @@
 #include <cmath>
 
 #include "editors/space_view3d/view3d_intern.hh"
+#include "editors/transform/transform_ops.hh"
 #include "scene/scene.hh"
 #include "ui/widgets.hh"
 #include "wm/keymap.hh"
@@ -155,11 +156,30 @@ static void draw_handle(const Handle &h, bool hovered)
   }
 }
 
+/* The axis a running transform is locked to: a long thin line in the axis color, as Blender. */
+static void draw_constraint_line(const ViewportCamera &camera, const base::Rect &rect)
+{
+  base::vec3 point, dir;
+  int axis = 0;
+  if (!transform::constraint_line(point, dir, axis)) {
+    return;
+  }
+  /* As long as possible while both ends stay in front of the camera. */
+  base::vec2 a, b;
+  for (float len = 1000.0f; len > 0.01f; len *= 0.5f) {
+    if (camera.to_screen(point - dir * len, rect, a) && camera.to_screen(point + dir * len, rect, b)) {
+      ui::draw_polyline({a, b}, AXIS_COLOR[axis], 1.5f);
+      return;
+    }
+  }
+}
+
 void draw_gizmo(const scene::Scene &scene,
                 const ViewportCamera &camera,
                 const base::Rect &rect,
                 int parts)
 {
+  draw_constraint_line(camera, rect);
   const std::vector<Handle> handles = gizmo_handles(scene, camera, rect, parts);
   const int hovered = handle_at(handles, ui::mouse_position());
   for (int i = 0; i < int(handles.size()); i++) {

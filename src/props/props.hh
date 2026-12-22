@@ -96,6 +96,9 @@ struct StructDesc {
   PropertyDesc &add_bool(std::string id, std::string label, bool default_value);
   PropertyDesc &add_string(std::string id, std::string label, std::string default_value = {});
   PropertyDesc &add_vec3(std::string id, std::string label, base::vec3 default_value);
+  /** An int that picks one of `items` (drawn as a row of buttons). */
+  PropertyDesc &add_enum(std::string id, std::string label, std::vector<EnumItem> items,
+                         int default_value = 0);
 
   /** A property stored in a field of struct T, e.g. add_member(&Transform::location, ...).
    * Fills get/set, so the field can be shown, changed and saved by its id. */

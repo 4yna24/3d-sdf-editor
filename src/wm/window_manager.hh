@@ -52,6 +52,9 @@ class WindowManager {
    * operator's invoke. The gizmo starts a transform this way. */
   Result invoke_operator(const std::string &id, Context &ctx, props::Values args, const Event &e);
 
+  /** Open a registered menu at the mouse, in the current area (Shift+A → "VIEW3D_MT_add"). */
+  void call_menu(const std::string &menu_id);
+
   /** A new or opened file: nothing to undo. */
   void reset_undo();
   /** Undo / redo one step. The Adjust Last Operation panel goes away, as in Blender. */
@@ -94,6 +97,7 @@ class WindowManager {
   Result call_operator(const OperatorType &ot, Context &ctx, props::Values &args, const Event *e);
   void operator_finished(const OperatorType &ot, const props::Values &args, Area *area);
   void draw_last_operator_panel(Area &area);
+  void draw_popup_menu(Window &win);
   void run_queued();
   void send_notifiers();
   void draw(Window &win);
@@ -112,6 +116,12 @@ class WindowManager {
   std::vector<Queued> queued_;
   Modal modal_;
   LastOperator last_op_;
+  /* A menu opened at the mouse by call_menu(): which one, from which area, opened yet. */
+  struct PopupMenu {
+    std::string id;
+    int area_id = 0;
+    bool opened = false;
+  } popup_menu_;
   /* Operator id + "path" of the last undo push made while a widget was being dragged. The same
    * again before the mouse goes up → merged into that step. */
   std::string undo_merge_key_;

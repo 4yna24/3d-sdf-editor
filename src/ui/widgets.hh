@@ -115,6 +115,12 @@ void next_menu_column();
 void end_menu_columns();
 void menu_heading(const std::string &label);
 
+/* A menu that pops up at the mouse (Shift+A). open_popup() once; then every frame
+ * if (begin_popup(id)) { items; end_popup(); }. begin_popup() is false once it was closed. */
+void open_popup(const char *id);
+bool begin_popup(const char *id);
+void end_popup();
+
 /* Menus. begin_menu() is true while the menu is open; call end_menu() only then. */
 bool begin_menu(const std::string &label, bool enabled = true);
 bool menu_item(const std::string &label,

@@ -62,7 +62,7 @@ The layout is our own code. ImGui only draws inside areas. ImGui docking is not 
 - Add: `SDF ▸` every registered shape (grouped by separators), `Light ▸` Point, Sun. Hovering a
   submenu opens it. New objects go into the active collection, at the origin, and become selected. **Works.**
 - X / Delete deletes the selection, Shift+D duplicates it. **Works.**
-- Shift+A: the Add menu at the mouse.
+- Shift+A: the Add menu at the mouse (`wm.call_menu`, any registered menu can be opened so). **Works.**
 - Left click selects, Shift+click adds (on the active object: removes), empty space clears.
   Click again at the same place: the object behind. **Works.**
 - Middle mouse orbits, Shift+middle pans, wheel zooms, Numpad `.` (or `.`) frames. **Works.**
@@ -86,9 +86,11 @@ The layout is our own code. ImGui only draws inside areas. ImGui docking is not 
   right click cancels (all back). X red, Y green, Z blue; the handle under the mouse lights up.
 - G / R / S: the same in the view plane, following the mouse. Click or Enter confirms,
   right click or Esc cancels.
+- X / Y / Z while moving: lock to that axis of the orientation, shown as a line in the axis
+  color. The same key again unlocks. (Blender cycles Global → Local → off; we have no Local yet.)
 - Code: tools `TOOLS` in `space_view3d.cc`, gizmo in `view3d_gizmo.cc`, operators in
   `editors/transform/transform_ops.cc`. A new tool = one line in `TOOLS`.
-- Later: X / Y / Z keys while moving, typing a number, local orientation, a tool hotkey (W).
+- Later: Shift+X (lock a plane), typing a number, Local orientation, a tool hotkey (W).
 
 **Adjust Last Operation** (bottom left, as in Blender). **Works.**
 
@@ -100,6 +102,12 @@ Ctrl+Z ────► selection back                Ctrl+Z again: back to befor
 ```
 
 - Shown for operators with `redo = true` (Move, Rotate, Scale), in the area they ran in.
+  Fixed width (20 × font size); the height follows the content.
+- **Orientation** (Global / View): the values are numbers along that orientation's axes, so
+  switching reads the same numbers along the new axes, as in Blender. G / R / S and gizmos start in
+  Global. The view is saved when the move starts, so View stays that view.
+  More orientations: one line in `ORIENTATIONS` in `transform_ops.cc` (Local, Normal, Cursor, ...).
+  Scale still acts on each object's own axes (no shear).
 - A change there undoes the step and runs the operator again with the new values
   (`WindowManager::repeat_last`). It replaces the step; it never adds one.
 - Any other undo step (select, delete, a value in Properties) or Ctrl+Z hides it.
